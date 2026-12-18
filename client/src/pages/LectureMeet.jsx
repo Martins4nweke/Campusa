@@ -97,7 +97,7 @@ function roomOptionsFor(quality) {
 }
 // Built once each, so an options object never changes identity (that would make LiveKit reconnect).
 const ROOM_OPTIONS_BY_QUALITY = { hd: roomOptionsFor("hd"), fullhd: roomOptionsFor("fullhd") };
-export const CAMERA_QUALITY_KEY = "varsitor:lectureCameraQuality";
+export const CAMERA_QUALITY_KEY = "campusa:lectureCameraQuality";
 function storedCameraQuality() {
   try {
     return localStorage.getItem(CAMERA_QUALITY_KEY) === "fullhd" ? "fullhd" : "hd";

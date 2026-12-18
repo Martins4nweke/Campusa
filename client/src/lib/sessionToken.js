@@ -2,7 +2,7 @@
 // student joins / starts an exam; every later exam call sends it back in the
 // "X-Session-Token" header. Kept in localStorage (per session id) so a refresh,
 // a closed tab or a restarted browser does not lose it. Old entries are dropped.
-const KEY = "varsitor_session_tokens";
+const KEY = "campusa_session_tokens";
 const KEEP_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_ENTRIES = 30;
 
@@ -44,7 +44,7 @@ export function getSessionToken(sessionId) {
 
 // A random id for THIS browser, kept in localStorage, sent when joining so the server
 // can tell "the same browser coming back" from "a second device".
-const DEVICE_KEY = "varsitor_device_id";
+const DEVICE_KEY = "campusa_device_id";
 let deviceMemory = null;
 export function getDeviceId() {
   try {

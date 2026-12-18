@@ -10,7 +10,7 @@ export default function Join() {
   // roster (see ExamBuilder's "Share with students" card) — it locks
   // the exam code so the student only has to type their matric number,
   // instead of also having to get the code right by hand. The plain
-  // /join route (no code in the URL — see DECISIONS.md "Varsitor rename
+  // /join route (no code in the URL — see DECISIONS.md "Campusa rename
   // + homepage", this used to live at "/" before there was a real
   // homepage) still takes a typed code, as a fallback for when the link
   // wasn't received.

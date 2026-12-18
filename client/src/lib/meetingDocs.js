@@ -55,7 +55,7 @@ export async function powerPointToSlides(file, onProgress) {
     await previewer.preview(await file.arrayBuffer());
     await new Promise((r) => setTimeout(r, 400)); // pictures inside the slides finish loading
     const slides = Array.from(host.querySelectorAll(".pptx-preview-slide-wrapper"));
-    if (!slides.length) throw new Error("This PowerPoint has no slides Varsitor can show. Save it as PDF in PowerPoint and share the PDF.");
+    if (!slides.length) throw new Error("This PowerPoint has no slides Campusa can show. Save it as PDF in PowerPoint and share the PDF.");
     const out = [];
     for (let i = 0; i < slides.length; i++) {
       onProgress?.(i + 1, slides.length);

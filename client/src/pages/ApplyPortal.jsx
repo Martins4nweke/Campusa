@@ -1321,7 +1321,7 @@ function TakeTest({ submitted }) {
       ) : (
         <>
           <p className="dash-sub">
-            <strong>Venue:</strong> Online (on Varsitor, in this portal).<br />
+            <strong>Venue:</strong> Online (on Campusa, in this portal).<br />
             <strong>Time:</strong> as shown in the table below, in your own time zone.<br />
             <strong>Rules:</strong> keep no phone or any other electronic device with you or within sight, apart from the device you are using for the test. Your laptop or phone camera must be working. A laptop is preferred; use a phone only if you do not have access to a laptop.<br />
             You'll do a quick device check before the test starts. Your exam number is <strong className="mono">{data.applicationNumber}</strong>.

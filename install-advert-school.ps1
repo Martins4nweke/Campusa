@@ -1,4 +1,4 @@
-# Varsitor - school / institute name on programme adverts 2026-10-05
+# Campusa - school / institute name on programme adverts 2026-10-05
 # Files changed: server\src\db\schema.sql, server\src\routes\programmeAdverts.js,
 #   client\src\components\ProgrammeAdverts.jsx, client\src\pages\ApplyPortal.jsx, client\src\pages\Apply.css
 $ErrorActionPreference = "Stop"

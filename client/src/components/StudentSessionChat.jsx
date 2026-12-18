@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../lib/api.js";
 
 const CHAT_POLL_MS = 5000;
-const SEEN_KEY_PREFIX = "varsitor:chatSeen:";
+const SEEN_KEY_PREFIX = "campusa:chatSeen:";
 
 function timeOnly(iso) {
   return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });

@@ -1,4 +1,4 @@
-# Varsitor - installed app opens on sign-in 2026-10-05
+# Campusa - installed app opens on sign-in 2026-10-05
 # Files: see the table sent with this installer.
 $ErrorActionPreference = "Stop"
 $root = "C:\Users\USER\Projects\invigil-app"

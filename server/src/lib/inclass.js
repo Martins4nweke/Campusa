@@ -1,11 +1,11 @@
 // Lectures held in class (2026-11-16, part 1 of "lecture delivery"). See DECISIONS.md.
 //
-// A lecturer starts an in-class lecture on their phone; Varsitor records the start time and shows a 6-digit check-in
+// A lecturer starts an in-class lecture on their phone; Campusa records the start time and shows a 6-digit check-in
 // code that changes every minute. Students on the course type it (or scan the QR) in their portal to mark themselves
 // present. "End lecture" records the end time: the lecture then counts as held, for its real length. Students without a
 // phone, or a lecture held before this existed, can be ticked by name or uploaded from the Excel template (pre-filled
 // with the course's students); those lectures are labelled "recorded after the lecture". Attendance for in-class
-// lectures is kept by matric number (lecture_marks), so students without a Varsitor account still count.
+// lectures is kept by matric number (lecture_marks), so students without a Campusa account still count.
 import crypto from "node:crypto";
 import { pool } from "../db/pool.js";
 

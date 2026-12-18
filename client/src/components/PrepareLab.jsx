@@ -5,7 +5,7 @@ import { RoomContext } from "@livekit/components-react";
 import { STUDY_ID } from "./MedVRDocument.jsx";
 import { passWords, useMissingModelNotice, useOnline } from "./OfflinePanel.jsx";
 
-// (Also used by students in their portal.) The 3D lab on its own for lecturers preparing a lecture inside Varsitor (2026-11-01): the lecture lab with a Room that
+// (Also used by students in their portal.) The 3D lab on its own for lecturers preparing a lecture inside Campusa (2026-11-01): the lecture lab with a Room that
 // never connects, so nothing is sent anywhere. Notes sit beside it and stay in this browser. The bottom 76 px strip,
 // which the lab keeps free for a lecture's call bar, holds the way back.
 const MedVRLab = lazy(() => import("./MedVRLab.jsx"));

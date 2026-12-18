@@ -164,7 +164,7 @@ export function cleanFields(list) {
   return out.length ? out : DEFAULT_FIELDS;
 }
 
-// Risk-of-bias judgements only (Varsitor never shows a tool's questions; reviewers use the official tool and record here).
+// Risk-of-bias judgements only (Campusa never shows a tool's questions; reviewers use the official tool and record here).
 export const ROB_TOOLS = {
   rob2: { name: "RoB 2", levels: ["Low", "Some concerns", "High", "No information"], domains: ["Randomisation process", "Deviations from intended interventions", "Missing outcome data", "Measurement of the outcome", "Selection of the reported result"] },
   robins_i: { name: "ROBINS-I", levels: ["Low", "Moderate", "Serious", "Critical", "No information"], domains: ["Confounding", "Selection of participants", "Classification of interventions", "Deviations from intended interventions", "Missing data", "Measurement of outcomes", "Selection of the reported result"] },

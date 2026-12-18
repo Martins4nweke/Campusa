@@ -126,10 +126,10 @@ export function SecurityPanel() {
     }
   }
   function downloadCodes() {
-    const blob = new Blob([`Varsitor recovery codes for ${staff.email}\nEach code works once.\n\n${recovery.join("\n")}\n`], { type: "text/plain" });
+    const blob = new Blob([`Campusa recovery codes for ${staff.email}\nEach code works once.\n\n${recovery.join("\n")}\n`], { type: "text/plain" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = "varsitor-recovery-codes.txt";
+    a.download = "campusa-recovery-codes.txt";
     a.click();
   }
 

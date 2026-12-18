@@ -1,5 +1,5 @@
 // Meetings v2, stage B (2026-11-15): messages and voice notes that get through when the sound does not.
-// People in a meeting type a message or record a voice note (up to 60 seconds). They go through the Varsitor server,
+// People in a meeting type a message or record a voice note (up to 60 seconds). They go through the Campusa server,
 // not the sound connection, so they still arrive when the sound breaks up; a phone that is offline keeps them and
 // sends them when it is back (the page sends each one with its own id, so a note sent twice is kept once).
 // A meeting holds at most 20 MB of voice notes. Everything is deleted when the meeting ends (checked every minute,

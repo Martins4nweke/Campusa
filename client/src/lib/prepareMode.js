@@ -1,4 +1,4 @@
-// Varsitor "Prepare lectures" (2026-11-01): the solo 3D lab with notes, opened by staff inside Varsitor. While it is
+// Campusa "Prepare lectures" (2026-11-01): the solo 3D lab with notes, opened by staff inside Campusa. While it is
 // open, the notes tools that normally need an Ossevia Study account (Make 3D-ready) use the staff sign-in instead.
 import { getToken } from "./staffApi.js";
 

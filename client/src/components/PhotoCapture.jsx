@@ -88,7 +88,7 @@ export default function PhotoCapture({ sessionId, questionId, pages, onPagesChan
   }, [stream]);
 
   async function openOwnCamera() {
-    const selectedCameraId = sessionStorage.getItem("varsitor:camera:" + sessionId);
+    const selectedCameraId = sessionStorage.getItem("campusa:camera:" + sessionId);
     const sharp = { width: { ideal: 1920 }, height: { ideal: 1080 } };
     const attempts = [];
     if (selectedCameraId) attempts.push({ video: { deviceId: { exact: selectedCameraId }, ...sharp } });

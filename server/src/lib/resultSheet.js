@@ -1,5 +1,5 @@
 // Result Sheet PDF — the visible "stamped on the result before it moves
-// to the right person" document (see varsitor-pending-corrections.md
+// to the right person" document (see campusa-pending-corrections.md
 // "D. Departmental Seal (HOD) / Faculty Seal (Dean)", 2026-09-29). One
 // per course: the full CA%/Main%/Combined%/Grade roster, generated on
 // demand — same approach as lib/transcript.js (nothing pre-rendered or

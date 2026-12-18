@@ -93,7 +93,7 @@ async function deliver(rows, payload, { urgent = false } = {}) {
   const wp = await loadWebPush();
   if (!wp) return 0;
   const body = JSON.stringify({
-    title: clip(payload.title, 80) || "Varsitor",
+    title: clip(payload.title, 80) || "Campusa",
     body: clip(payload.body, 160),
     url: payload.url || "/",
     tag: payload.tag || undefined,
@@ -145,7 +145,7 @@ const rosterStudentsSql = (courseParam) =>
 export const sendTestPush = (kind, userId) =>
   safe(async () => {
     const rows = await subsFor(kind, "$1::uuid", [userId]);
-    await deliver(rows, { title: "Varsitor notifications are on", body: "You will get alerts here.", url: kind === "student" ? "/student" : "/staff", tag: "test" });
+    await deliver(rows, { title: "Campusa notifications are on", body: "You will get alerts here.", url: kind === "student" ? "/student" : "/staff", tag: "test" });
   })();
 
 // A lecturer started a live lecture: tell everyone on that course's roster.
@@ -182,13 +182,13 @@ export const notifyReminder = safe(async (r) => {
 export const notifyExamPublished = safe(async (exam) => {
   if (!exam?.course_id) return;
   const rows = await subsFor("student", rosterStudentsSql("ANY($1::uuid[])"), [await examRosterCourseIds(exam.course_id)]);
-  await deliver(rows, { title: exam.kind === "ca" ? "A new quiz is available" : "An exam is available", body: exam.title || "Open Varsitor to see it.", url: "/student", tag: `exam-${exam.id}` }, { urgent: true });
+  await deliver(rows, { title: exam.kind === "ca" ? "A new quiz is available" : "An exam is available", body: exam.title || "Open Campusa to see it.", url: "/student", tag: `exam-${exam.id}` }, { urgent: true });
 });
 
 // A dean declared results for a department.
 export const notifyResultsDeclared = safe(async (institutionId, departmentId) => {
   const rows = await subsFor("student", "SELECT id FROM students WHERE institution_id = $1 AND department_id = $2", [institutionId, departmentId]);
-  await deliver(rows, { title: "Results have been declared", body: "Open Varsitor to see your results.", url: "/student", tag: `results-${departmentId}` });
+  await deliver(rows, { title: "Results have been declared", body: "Open Campusa to see your results.", url: "/student", tag: `results-${departmentId}` });
 });
 
 // Messages between people go out at high priority (urgent), like reminders, so a phone
@@ -356,7 +356,7 @@ export const notifyAnnouncement = safe(async (institutionId, option, audience, t
 // reminders) to every signed-in device of the audience. 'all' = staff and students,
 // 'admins' = institution admins only.
 export const notifyPlatformAnnouncement = safe(async (audience, title, body) => {
-  const payload = { title: title || "Varsitor announcement", body, tag: "platform-announcement", alarm: true };
+  const payload = { title: title || "Campusa announcement", body, tag: "platform-announcement", alarm: true };
   if (audience === "all") {
     const students = await subsFor("student", "SELECT id FROM students WHERE status = ANY($1)", [CURRENT]);
     await deliver(students, { ...payload, url: "/student" }, { urgent: true });

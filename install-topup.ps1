@@ -1,4 +1,4 @@
-# Varsitor - AI generator returns exactly the number of questions asked 2026-10-05
+# Campusa - AI generator returns exactly the number of questions asked 2026-10-05
 # Files: see the path table Claude sent with this installer.
 $ErrorActionPreference = "Stop"
 $root = "C:\Users\USER\Projects\invigil-app"

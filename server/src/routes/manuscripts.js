@@ -127,7 +127,7 @@ both("get", "/journals", async (req, res) => {
     pool.query("SELECT * FROM journals ORDER BY checks_count DESC LIMIT 3000"),
     listTitles(),
   ]);
-  // Journals already in Varsitor and in the uploaded index lists also count, spelling forgiven.
+  // Journals already in Campusa and in the uploaded index lists also count, spelling forgiven.
   const saved = { rows: savedAll.rows.map((j) => ({ j, l: j.issn === q ? 1 : likeness(q, j.name) })).filter((x) => x.l >= 0.5).sort((a, b) => b.l - a.l).slice(0, 5).map((x) => x.j) };
   if (!found.length && !saved.rows.length && listed.length) {
     const best = listed.map((t) => ({ ...t, l: likeness(q, t.title) })).filter((t) => t.l >= 0.5).sort((a, b) => b.l - a.l).slice(0, 5);
@@ -335,7 +335,7 @@ both("get", "/checks/:id/certificate", async (req, res, kind) => {
   }
   if (!code) throw bad(500, "The certificate couldn't be made. Try again.");
   const o = String(req.query.origin || "");
-  const base = /^https?:\/\/[\w.\-:]+$/i.test(o) ? o : ((process.env.CLIENT_URL || process.env.CORS_ORIGIN || "").split(",")[0] || "https://varsitor.com").trim();
+  const base = /^https?:\/\/[\w.\-:]+$/i.test(o) ? o : ((process.env.CLIENT_URL || process.env.CORS_ORIGIN || "").split(",")[0] || "https://campusa.com").trim();
   const j = await journalRow(c.journal_id);
   sendFile(
     res,

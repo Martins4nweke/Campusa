@@ -412,7 +412,7 @@ subjectsRouter.post("/staff/subject-offerings/:id/copy-forward", ah(async (req, 
 
 // ---------- department delivery defaults ----------
 // How the department normally delivers CATs and main exams. A department that does everything
-// offline picks manual / manual: Varsitor then only enters, computes and carries the results.
+// offline picks manual / manual: Campusa then only enters, computes and carries the results.
 
 subjectsRouter.get("/staff/subjects-defaults/:departmentId", ah(async (req, res) => {
   const dep = isId(req.params.departmentId)

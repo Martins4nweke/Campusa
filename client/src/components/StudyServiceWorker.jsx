@@ -4,7 +4,7 @@ import { isOutdated, reloadToNewest } from "../lib/appVersion";
 
 // Stage 84: Ossevia Study keeps its pages and, once downloaded, the 3D lab and models in the browser's own storage, so
 // it opens and works without internet (the "Use without internet" page). That needs the service worker, which until
-// now only Varsitor registered. A new version waits and is switched on when the person leaves the tab or is on a page
+// now only Campusa registered. A new version waits and is switched on when the person leaves the tab or is on a page
 // other than the lab and a live lecture (and, from 84b, whenever the app comes back to the screen), so nobody is reloaded in the middle of the 3D lab.
 //
 // Stage 98: the page also compares its own build with the server's (/version.json) when it opens and whenever it comes

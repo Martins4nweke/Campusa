@@ -40,7 +40,7 @@ export default function StaffForgotPassword() {
         {sent ? (
           <>
             <p className="onboard-lede" style={{ marginTop: 14 }}>
-              If that email has a Varsitor staff account, we've sent a password reset link to it.
+              If that email has a Campusa staff account, we've sent a password reset link to it.
               Check your inbox (and spam folder) — the link expires in 1 hour.
             </p>
             <p className="onboard-lede">

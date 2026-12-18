@@ -1,4 +1,4 @@
-# Varsitor - Peaceland University, Enugu demo data (2026-10-05)
+# Campusa - Peaceland University, Enugu demo data (2026-10-05)
 #
 #   .\install-peaceland.ps1            install the files, build, then add the demo university
 #   .\install-peaceland.ps1 -DryRun    install the files, build, then TEST the data (nothing is saved)

@@ -16,8 +16,8 @@ async function call(path, method = "GET", body) {
 
 const day = (d) => (d ? new Date(d).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "No end date");
 
-// Platform admin: who outside Varsitor may use the Kraist PDF Editor browser extension.
-// (Approving a whole Varsitor institution is on the Institutions tab.)
+// Platform admin: who outside Campusa may use the Kraist PDF Editor browser extension.
+// (Approving a whole Campusa institution is on the Institutions tab.)
 export default function PdfStudioAccess() {
   const [data, setData] = useState({ grants: [], accounts: [] });
   const [kind, setKind] = useState("email");
@@ -57,7 +57,7 @@ export default function PdfStudioAccess() {
 
   return (
     <div>
-      <h2>Kraist PDF Editor access (outside Varsitor)</h2>
+      <h2>Kraist PDF Editor access (outside Campusa)</h2>
       <p className="dash-sub">
         Staff and students of an institution you approve on the Institutions tab already have Kraist PDF Editor. Use this page for everyone else:
         a person (by email) or a whole institution (by email domain) who has paid you or whom you want to give free access.

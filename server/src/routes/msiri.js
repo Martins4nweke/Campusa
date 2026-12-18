@@ -7,7 +7,7 @@
 // offline), participants, emergency unblinding, kit lists for the pharmacist, live balance. Package 3: minimisation, cluster.
 // Roles: the trial's creator is the statistician (sets up, sees the sequence); PI (unblinds in emergencies); recruiter
 // (randomises, at their sites); pharmacist (kit code -> arm); assessor (blinded: never sees allocations); monitor (DSMB).
-// Open to all Varsitor staff and students unless the platform admin turns Msiri off (tool lock "msiri").
+// Open to all Campusa staff and students unless the platform admin turns Msiri off (tool lock "msiri").
 import { Router } from "express";
 import crypto from "crypto";
 import { pool } from "../db/pool.js";
@@ -490,7 +490,7 @@ both("get", "/trials/:id/sequence.csv", async (req, res, kind) => {
   rows.sort((a, b) => order.indexOf(a.stratum) - order.indexOf(b.stratum) || a.position - b.position);
   const q = (x) => `"${String(x ?? "").replace(/"/g, '""')}"`;
   const csv = [
-    `# ${t.title}${t.registry_id ? ` (${t.registry_id})` : ""} - CONFIDENTIAL allocation sequence. ${MSIRI.name} version ${MSIRI.version} (Varsitor). Generated ${new Date(t.generated_at).toISOString()}.`,
+    `# ${t.title}${t.registry_id ? ` (${t.registry_id})` : ""} - CONFIDENTIAL allocation sequence. ${MSIRI.name} version ${MSIRI.version} (Campusa). Generated ${new Date(t.generated_at).toISOString()}.`,
     `# Seed (keep secret): ${t.seed}  Seed SHA-256: ${t.seed_hash}  Sequence SHA-256: ${t.sequence_hash}`,
     ["stratum", "position", "block", "block_size", "arm", "kit_code", "envelope", "used_at", "participant"].join(","),
     ...rows.map((r) => [q(r.stratum_label), r.position, r.block_no ?? "", r.block_size ?? "", q(t.settings.arms[r.arm]?.name), q(r.kit_code), q(r.envelope_no), r.used_at ? new Date(r.used_at).toISOString() : "", q(r.participant)].join(",")),

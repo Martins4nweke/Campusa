@@ -16,7 +16,7 @@ import { ah } from "../lib/asyncRoute.js";
 // same behavior as before TURN support existed at all.
 export const turnRouter = Router();
 
-const METERED_DOMAIN = process.env.METERED_DOMAIN; // e.g. "varsitor.metered.live" — no https://, no trailing slash
+const METERED_DOMAIN = process.env.METERED_DOMAIN; // e.g. "campusa.metered.live" — no https://, no trailing slash
 const METERED_SECRET_KEY = process.env.METERED_SECRET_KEY;
 
 const CACHE_MS = 10 * 60 * 1000; // refetch at most every 10 minutes — Metered's credentials are valid far longer than that, this just keeps every browser's request from hitting their API directly

@@ -1,4 +1,4 @@
-# Varsitor - 'Update now' button never gets stuck 2026-10-05
+# Campusa - 'Update now' button never gets stuck 2026-10-05
 # File: client\src\components\UpdateWatcher.jsx
 $ErrorActionPreference = "Stop"
 $root = "C:\Users\USER\Projects\invigil-app"

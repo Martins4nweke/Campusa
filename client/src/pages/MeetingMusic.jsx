@@ -428,7 +428,7 @@ export default function MeetingMusic({ canControl, host, code, initial, controls
   // Start the saved list once per meeting, so refreshing the page after pressing Stop does not restart it.
   function autoDone(set) {
     try {
-      const k = "varsitor-music-auto-" + code;
+      const k = "campusa-music-auto-" + code;
       if (set) sessionStorage.setItem(k, "1");
       return sessionStorage.getItem(k) === "1";
     } catch {

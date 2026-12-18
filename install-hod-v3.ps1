@@ -1,4 +1,4 @@
-# Varsitor - HOD department activity (tolerant installer, 2026-10-05)
+# Campusa - HOD department activity (tolerant installer, 2026-10-05)
 $ErrorActionPreference = "Stop"
 $root = "C:\Users\USER\Projects\invigil-app"
 Set-Location $root

@@ -5,7 +5,7 @@ import { pool } from "../db/pool.js";
 import { sendMail } from "./mailer.js";
 import { MEDVR_MARK_PNG } from "./studyEmailAssets.js";
 
-const SECRET = process.env.JWT_SECRET || "varsitor-dev-secret-change-me";
+const SECRET = process.env.JWT_SECRET || "campusa-dev-secret-change-me";
 const LIFETIME_MS = 15 * 60 * 1000;
 const RESEND_MS = 60 * 1000;
 const MAX_TRIES = 5;

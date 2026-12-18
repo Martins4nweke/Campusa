@@ -1,6 +1,6 @@
-// Varsitor logo mark (gold eye) as a PNG, embedded so emails can show it
+// Campusa logo mark (gold eye) as a PNG, embedded so emails can show it
 // without hosting an image anywhere. Sent as an inline attachment
-// (cid:varsitor-mark) — remote images from localhost or a private server
+// (cid:campusa-mark) — remote images from localhost or a private server
 // would never load in the recipient's mail app, an embedded one always does.
 // Regenerate by replacing the base64 below if the logo ever changes.
 const MARK_BASE64 =
@@ -101,4 +101,4 @@ const MARK_BASE64 =
   "ZARR0VjzGxANRSVZDX468OK/WIK+4tjP7c50qM72mYyjsJ/0904AY8+TKf8RHwBoFFqay0HO6O+gPQO9XO+m2//sAqgZwLu6QO0D" +
   "oLGt5D0I56xqUSd6bXkZLPA2/jNWUzRFUzRFUzRFUzRFUzRFUzRFUzRFUzRFU/SHQ/8f/rYQVarlsaQAAAAASUVORK5CYII=";
 
-export const VARSITOR_MARK_PNG = Buffer.from(MARK_BASE64, "base64");
+export const CAMPUSA_MARK_PNG = Buffer.from(MARK_BASE64, "base64");

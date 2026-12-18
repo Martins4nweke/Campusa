@@ -16,15 +16,15 @@ function has(key) {
 
 export default function AppStart() {
   // Back to the page you were on, if the phone closed the app within the last 12 hours (2026-11-17).
-  if (has("varsitor_staff_token")) return <Navigate to={returnPathFor("staff")} replace />;
-  if (has("varsitor_student_token")) return <Navigate to={returnPathFor("student")} replace />;
+  if (has("campusa_staff_token")) return <Navigate to={returnPathFor("staff")} replace />;
+  if (has("campusa_student_token")) return <Navigate to={returnPathFor("student")} replace />;
 
   return (
     <div className="appstart">
       <main className="appstart-card">
         <Brand size={30} />
         <h1>Sign in</h1>
-        <p>Choose how you use Varsitor.</p>
+        <p>Choose how you use Campusa.</p>
         <Link className="appstart-btn primary" to="/staff/login">
           Staff &amp; institution sign in
         </Link>

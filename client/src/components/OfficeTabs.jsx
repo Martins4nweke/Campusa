@@ -20,7 +20,7 @@ function readStored(key) {
 }
 
 export function useOfficeTab(page, keys, fallback) {
-  const storageKey = `varsitor:tab:${page}`;
+  const storageKey = `campusa:tab:${page}`;
   const [tab, setTabState] = useState(() => {
     const fromUrl = new URLSearchParams(window.location.search).get("tab");
     if (keys.includes(fromUrl)) return fromUrl;

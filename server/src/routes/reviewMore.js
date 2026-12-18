@@ -31,7 +31,7 @@ async function timed(url, ms, opt = {}) {
   const ac = new AbortController();
   const t = setTimeout(() => ac.abort(), ms);
   try {
-    return await web(url, { ...opt, signal: ac.signal, headers: { "User-Agent": `Varsitor-Jesse/1.0 (mailto:${contactEmail()})`, ...(opt.headers || {}) } });
+    return await web(url, { ...opt, signal: ac.signal, headers: { "User-Agent": `Campusa-Jesse/1.0 (mailto:${contactEmail()})`, ...(opt.headers || {}) } });
   } finally {
     clearTimeout(t);
   }

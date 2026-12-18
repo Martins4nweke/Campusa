@@ -34,7 +34,7 @@ export default function DepartmentPlanCard({ departmentId }) {
     setError(null);
     setNotice(null);
     try {
-      try { sessionStorage.setItem("varsitor_sub_mode", "staff"); } catch { /* ignore */ }
+      try { sessionStorage.setItem("campusa_sub_mode", "staff"); } catch { /* ignore */ }
       const r = await call(`/staff/hod/departments/${departmentId}/plan/checkout`, "POST", { planKey: size, billing });
       if (r.url) {
         window.location.href = r.url;

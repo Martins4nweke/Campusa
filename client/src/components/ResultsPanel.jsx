@@ -4,7 +4,7 @@ import TemplateButton from "./TemplateButton.jsx";
 
 // Shared "Results" panel — the progressive-disclosure / detail-modal
 // pattern decided with Uchay 2026-09-29 (see
-// varsitor-pending-corrections.md "C. Results entry, bulk upload &
+// campusa-pending-corrections.md "C. Results entry, bulk upload &
 // role-based results UI"): a compact list (name, matric, year of study)
 // with a view icon per row, opening a large centered modal that shows
 // the actual result spreadsheet. Used by every role in the approval
@@ -48,7 +48,7 @@ export default function ResultsPanel({
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState({ caScore: "", mainScore: "" });
   const [uploadResult, setUploadResult] = useState(null);
-  // "Hide/View" toggle (see varsitor-pending-corrections.md "T1. Styling
+  // "Hide/View" toggle (see campusa-pending-corrections.md "T1. Styling
   // pass" — collapse before showing the full table) — the list starts
   // collapsed; a search or bulk-upload action opens it automatically
   // since the person clearly wants to see the result of what they just did.

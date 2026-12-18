@@ -166,7 +166,7 @@ Plan 'server/src/lib/platformNotices.js' 'medvr_pilot_notices' @(
     id: `platform:${r.id}`,
 '@,
 @'
-    target: "Varsitor platform",
+    target: "Campusa platform",
     posted_by: null,
   }));
 }
@@ -192,7 +192,7 @@ Plan 'server/src/lib/platformNotices.js' 'medvr_pilot_notices' @(
     id: `platform:${r.id}`,
 '@,
 @'
-    target: "Varsitor platform",
+    target: "Campusa platform",
     posted_by: null,
   }))].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
 }

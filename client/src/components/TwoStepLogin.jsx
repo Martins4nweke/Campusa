@@ -8,7 +8,7 @@ import "../pages/Onboarding.css";
 
 // Second half of staff sign-in, shown by StaffLogin.jsx once the password
 // was right and the account has two-step sign-in turned on.
-const REMEMBER_KEY = "varsitor_staff_remember";
+const REMEMBER_KEY = "campusa_staff_remember";
 
 export default function TwoStepLogin({ mfaToken, email, rememberMe, onBack }) {
   const navigate = useNavigate();
@@ -43,7 +43,7 @@ export default function TwoStepLogin({ mfaToken, email, rememberMe, onBack }) {
         <p className="onboard-lede">
           {useRecovery
             ? "Enter one of your recovery codes. Each code works once."
-            : "Open your authenticator app and enter the 6-digit code shown for Varsitor."}
+            : "Open your authenticator app and enter the 6-digit code shown for Campusa."}
         </p>
 
         {error && <div className="error-box">{error}</div>}

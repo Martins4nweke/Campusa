@@ -1,5 +1,5 @@
 // Decorative backdrop for the staff and student sign-in pages:
-// a map of Africa with country borders and a slim top bar, all in the Varsitor green.
+// a map of Africa with country borders and a slim top bar, all in the Campusa green.
 export default function LoginBackdrop() {
   return (
     <div className="lb-wrap" aria-hidden="true">

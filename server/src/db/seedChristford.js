@@ -2,7 +2,7 @@
 //
 //   CFU_DEMO_PASSWORD='...' node src/db/seedChristford.js [--dry-run]
 //
-// Creates a complete, fictitious university for testing Varsitor end to
+// Creates a complete, fictitious university for testing Campusa end to
 // end: two faculties with two departments each, a Business School with
 // MBA / EBA / DBA and a live advert, lecturers, students, courses, exams
 // and quizzes (graded, awaiting marking, and open), lectures with notes,

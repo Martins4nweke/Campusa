@@ -7,8 +7,8 @@ import { getToken } from "../lib/staffApi.js";
 
 const BASE = import.meta.env.VITE_API_URL || "/api";
 
-const EXAM_KEY = "varsitor_exam_ctx";
-const EXAM_TAB_KEY = "varsitor_exam_tab";
+const EXAM_KEY = "campusa_exam_ctx";
+const EXAM_TAB_KEY = "campusa_exam_tab";
 const safe = (fn, d = null) => {
   try {
     return fn();
@@ -19,7 +19,7 @@ const safe = (fn, d = null) => {
 export const rememberExam = (id) => {
   if (!id) return;
   safe(() => localStorage.setItem(EXAM_KEY, id));
-  window.dispatchEvent(new Event("varsitor-exam")); // the tabs pick up the new exam
+  window.dispatchEvent(new Event("campusa-exam")); // the tabs pick up the new exam
 };
 export const lastExam = () => safe(() => localStorage.getItem(EXAM_KEY));
 export const lastExamTab = () => safe(() => localStorage.getItem(EXAM_TAB_KEY)) || "/staff/builder";
@@ -46,8 +46,8 @@ export default function SectionTabs() {
   const [ex, setEx] = useState(lastExam());
   useEffect(() => {
     const on = () => setEx(lastExam());
-    window.addEventListener("varsitor-exam", on);
-    return () => window.removeEventListener("varsitor-exam", on);
+    window.addEventListener("campusa-exam", on);
+    return () => window.removeEventListener("campusa-exam", on);
   }, []);
   const badges = useExamBadges(section === "exams" ? ex : null, loc.pathname);
   if (!section) return null;

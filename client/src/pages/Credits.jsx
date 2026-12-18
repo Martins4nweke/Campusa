@@ -1,7 +1,7 @@
 import SOURCES from "../medvr/dissection/SOURCES.csv?raw";
 
 // Credits and licences (Ossevia Dissection, stage D0): built from the source log, so every model, text and image the
-// dissection uses is listed with its licence. Linked from the Study menu and the Varsitor lab.
+// dissection uses is listed with its licence. Linked from the Study menu and the Campusa lab.
 
 function parseCsv(text) {
   const rows = [];

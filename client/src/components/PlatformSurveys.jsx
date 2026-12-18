@@ -23,7 +23,7 @@ async function downloadExcel(s) {
   const blob = await res.blob();
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = `varsitor-survey-${s.title.replace(/[^a-z0-9]+/gi, "-").slice(0, 40)}.xlsx`;
+  a.download = `campusa-survey-${s.title.replace(/[^a-z0-9]+/gi, "-").slice(0, 40)}.xlsx`;
   document.body.appendChild(a);
   a.click();
   a.remove();
@@ -61,7 +61,7 @@ export default function PlatformSurveys() {
 
   const setQ = (i, patch) => setForm((f) => ({ ...f, questions: f.questions.map((q, k) => (k === i ? { ...q, ...patch } : q)) }));
   function useStarter() {
-    setForm((f) => ({ ...f, title: f.title || "Help us improve Varsitor", questions: starter.map((q) => ({ type: q.type, prompt: q.prompt, optionsText: (q.options || []).join("\n"), required: !!q.required })) }));
+    setForm((f) => ({ ...f, title: f.title || "Help us improve Campusa", questions: starter.map((q) => ({ type: q.type, prompt: q.prompt, optionsText: (q.options || []).join("\n"), required: !!q.required })) }));
   }
 
   async function create(e) {

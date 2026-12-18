@@ -43,6 +43,6 @@ try {
   else if (!APPLY) console.log("\nRun again with --apply to make the change. If any name above prints wrongly, tell me and I will add it.");
   else {
     for (const p of plan) await pool.query("UPDATE tt_timetables SET settings = $2, updated_at = now() WHERE id = $1", [p.t.id, JSON.stringify({ ...(p.t.settings || {}), surnames: p.next })]);
-    console.log("\nDone. Reload Varsitor.");
+    console.log("\nDone. Reload Campusa.");
   }
 } catch (e) { console.error(e.message); process.exitCode = 1; } finally { await pool.end(); }

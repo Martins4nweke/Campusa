@@ -2,10 +2,10 @@
 // See DECISIONS.md "Meetings v2 stage A2".
 //
 //  - When a meeting is running and someone is invited (or a planned meeting is started by its host), the invited
-//    people's phones and open Varsitor pages ring for 30 seconds with Accept / Decline. No answer = "missed", and the
+//    people's phones and open Campusa pages ring for 30 seconds with Accept / Decline. No answer = "missed", and the
 //    meeting stays in their list with a Join button. The host sees who accepted, declined, missed or is busy, and can
 //    ring again.
-//  - A person whose open Varsitor page is in a live lecture, an exam or another meeting is "busy" and is not rung.
+//  - A person whose open Campusa page is in a live lecture, an exam or another meeting is "busy" and is not rung.
 //  - A student calling a staff member outside call hours (Platform admin > Meetings, default 07:00 to 20:00, in
 //    MEETING_TIMEZONE, default Africa/Lagos) does not ring them: a missed-call note is left instead.
 //  - Planned meetings: invited people get a reminder 10 minutes before the start.
@@ -45,7 +45,7 @@ const clockAt = (d) => {
     return new Date(d).toISOString().slice(11, 16);
   }
 };
-const secret = () => process.env.LIVEKIT_API_SECRET || process.env.JWT_SECRET || "varsitor-dev-secret-change-me";
+const secret = () => process.env.LIVEKIT_API_SECRET || process.env.JWT_SECRET || "campusa-dev-secret-change-me";
 export const declineSig = (meetingId, kind, id) => crypto.createHmac("sha256", secret()).update(`decline|${meetingId}|${kind}|${id}`).digest("hex").slice(0, 32);
 const apiBase = () => String(process.env.PUBLIC_API_URL || process.env.RENDER_EXTERNAL_URL || "").replace(/\/+$/, "");
 

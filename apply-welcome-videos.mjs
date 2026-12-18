@@ -1,8 +1,8 @@
-// Adds the welcome-videos lines to three existing Varsitor files, safely:
+// Adds the welcome-videos lines to three existing Campusa files, safely:
 //  - each file is backed up first (backups/welcome-videos-<time>/), and backups/ is not uploaded (.gitignore);
 //  - a file is changed only if every anchor line it needs is found, otherwise it is left exactly as it was;
 //  - running it twice changes nothing the second time.
-// Run from the Varsitor project folder:  node apply-welcome-videos.mjs
+// Run from the Campusa project folder:  node apply-welcome-videos.mjs
 import fs from "fs";
 import path from "path";
 

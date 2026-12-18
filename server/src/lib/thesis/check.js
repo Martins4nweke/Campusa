@@ -291,7 +291,7 @@ export function checkThesis(model, rules, { now = new Date() } = {}) {
     .sort((a, b) => b.words - a.words)[0];
 
   if (!st.chapters.length) {
-    fail("chapters", "must", "Chapters weren't found", `Varsitor looks for chapter headings such as "${chapterLabelFor(rules.terms.chapterLabel, 1)}". Check that each chapter starts with its own heading line.`, null);
+    fail("chapters", "must", "Chapters weren't found", `Campusa looks for chapter headings such as "${chapterLabelFor(rules.terms.chapterLabel, 1)}". Check that each chapter starts with its own heading line.`, null);
   }
 
   for (const s of rules.front.sections) {

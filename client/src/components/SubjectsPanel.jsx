@@ -11,8 +11,8 @@ import SubjectResults from "./SubjectResults.jsx";
 // (manual / online / hybrid) and the exam's parts. Main exam scores and the
 // approval steps come in a later step.
 
-const MODE_LABEL = { manual: "Manual (exam outside Varsitor, scores typed or uploaded)", online: "Online (exam in Varsitor)", hybrid: "Hybrid (part online, part manual)" };
-const CAT_LABEL = { manual: "Manual (CAT done outside Varsitor, scores typed or uploaded)", online: "Online (CAT in Varsitor)", hybrid: "Hybrid (part online, part manual)" };
+const MODE_LABEL = { manual: "Manual (exam outside Campusa, scores typed or uploaded)", online: "Online (exam in Campusa)", hybrid: "Hybrid (part online, part manual)" };
+const CAT_LABEL = { manual: "Manual (CAT done outside Campusa, scores typed or uploaded)", online: "Online (CAT in Campusa)", hybrid: "Hybrid (part online, part manual)" };
 const sumWeights = (parts) => parts.reduce((s, p) => s + (Number(p.weightPercent) || 0), 0);
 
 function PartsEditor({ offering, component, onSaved, setError }) {
@@ -63,7 +63,7 @@ function PartsEditor({ offering, component, onSaved, setError }) {
       </div>
       <p className="dash-sub" style={{ margin: "6px 0", color: Math.abs(total - 100) < 1e-9 ? undefined : "#b3261e" }}>
         Weights add up to {total}%{Math.abs(total - 100) < 1e-9 ? "." : " — they must add up to 100%."}
-        {" "}Each part's score is entered out of its own “Out of” mark; Varsitor scales it to its weight.
+        {" "}Each part's score is entered out of its own “Out of” mark; Campusa scales it to its weight.
       </p>
       {locked ? (
         <p className="dash-sub">Scores are already entered, so the parts can no longer change.</p>
@@ -313,7 +313,7 @@ function DeliveryDefaults({ departmentId, setError, setNotice }) {
       </div>
       <p className="dash-sub" style={{ margin: "6px 0 0" }}>
         {offline
-          ? "Everything is done outside Varsitor. Staff type or upload the scores, and Varsitor works out the results and carries them through approval to the transcript."
+          ? "Everything is done outside Campusa. Staff type or upload the scores, and Campusa works out the results and carries them through approval to the transcript."
           : "You can change this for any single subject and session below."}
       </p>
     </div>

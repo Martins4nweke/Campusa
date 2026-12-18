@@ -482,7 +482,7 @@ hodRouter.get(
 
 // =====================================================================
 // HOD's Results page — broad, department-wide (see
-// varsitor-pending-corrections.md "C. Results entry, bulk upload &
+// campusa-pending-corrections.md "C. Results entry, bulk upload &
 // role-based results UI"). Compact list = every student in the HOD's
 // own department; opening one shows the SAME broad CGPA-style modal
 // Dean/Registrar use — every course institution-wide for that student,
@@ -903,7 +903,7 @@ hodRouter.get(
 
 // Carry-over ruling (HOD only, per course, applies to every student on the
 // course including those who already registered). For a department that
-// started on Varsitor part-way through a session and entered an earlier
+// started on Campusa part-way through a session and entered an earlier
 // semester's courses: those registrations are first-time, not carry-overs.
 hodRouter.patch(
   "/staff/hod/courses/:courseId/carryover-ruling",

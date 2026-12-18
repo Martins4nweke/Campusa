@@ -7,7 +7,7 @@ const COMMON = new Set(`password password1 password12 password123 password1234 p
 qwerty1234 asdfgh asdfghjkl zxcvbnm abc123 abcd1234 abcdefgh iloveyou welcome welcome1 welcome123 admin admin123
 administrator letmein monkey dragon football baseball master login princess sunshine shadow superman trustno1
 changeme changeme123 default guest test test123 testing123 student student123 lecturer lecturer123 teacher
-university university1 varsitor varsitor123 nigeria nigeria123 naija naija123 lagos123 godisgood godislove
+university university1 campusa campusa123 nigeria nigeria123 naija naija123 lagos123 godisgood godislove
 jesus123 blessed blessing1 blessing123 chinedu chiamaka 11111111 00000000 12341234 11223344 aaaaaaaa
 passw0rd1 pass1234 pass12345 mypassword mypassword1 secret secret123 qazwsx qazwsxedc iloveyou1 love1234`
   .split(/\s+/).filter(Boolean));

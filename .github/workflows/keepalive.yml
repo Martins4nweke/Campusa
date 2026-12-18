@@ -2,7 +2,7 @@ name: Keep the free tiers awake
 # Touches the database so the free Supabase project is never paused for inactivity.
 # Set the repository variable KEEPALIVE_URLS (Settings > Secrets and variables > Actions > Variables)
 # to the health addresses, separated by spaces, for example:
-#   https://YOUR-VARSITOR-SERVER.onrender.com/api/health https://YOUR-OSSEVIA-SERVER.onrender.com/api/health
+#   https://YOUR-CAMPUSA-SERVER.onrender.com/api/health https://YOUR-OSSEVIA-SERVER.onrender.com/api/health
 on:
   schedule:
     - cron: "17 */6 * * *"   # four times a day, UTC (Supabase pauses after about a week of no activity)

@@ -62,7 +62,7 @@ export async function fixDocx(model, rules, { groups = FIX_GROUPS, tracked = fal
   }
   const pPrOf = (pEl) => kid(pEl, "w:pPr") || pEl.insertBefore(mk("w:pPr"), pEl.firstChild);
   const rPrOf = (rEl) => kid(rEl, "w:rPr") || rEl.insertBefore(mk("w:rPr"), rEl.firstChild);
-  const revAttrs = () => ({ "w:id": revId++, "w:author": "Varsitor format fix", "w:date": stamp });
+  const revAttrs = () => ({ "w:id": revId++, "w:author": "Campusa format fix", "w:date": stamp });
 
   // tracked formatting: keep a copy of the old properties the first time an element is changed
   function trackR(rPr) {
@@ -517,8 +517,8 @@ export async function fixDocx(model, rules, { groups = FIX_GROUPS, tracked = fal
     }
     if (!placed && sectEls.length && ctXml) {
       // no page number where the rule wants it: add a header or footer that has one
-      const name = `${wantKind}Varsitor${Date.now() % 100000}.xml`;
-      const id = `rIdVarsitor${wantKind[0]}${Date.now() % 100000}`;
+      const name = `${wantKind}Campusa${Date.now() % 100000}.xml`;
+      const id = `rIdCampusa${wantKind[0]}${Date.now() % 100000}`;
       const tag = wantKind === "footer" ? "w:ftr" : "w:hdr";
       extraParts.set(
         "word/" + name,

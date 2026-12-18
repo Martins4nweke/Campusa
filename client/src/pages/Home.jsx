@@ -58,7 +58,7 @@ const SOLUTIONS = [
   {
     tag: "Study",
     title: "Ossevia, for anyone",
-    body: "A student or lecturer who is not on Varsitor can use the 3D lab with their own notes, and lecturers can teach a live class that students join free with a link. Plans start at $4 a month.",
+    body: "A student or lecturer who is not on Campusa can use the 3D lab with their own notes, and lecturers can teach a live class that students join free with a link. Plans start at $4 a month.",
     tone: "sand",
   },
   {
@@ -93,7 +93,7 @@ const SOLUTIONS = [
   },
 ];
 
-// Varsitor Tools (2026-11-27), shown on /about. Keep in step with the tiles in pages/Tools.jsx.
+// Campusa Tools (2026-11-27), shown on /about. Keep in step with the tiles in pages/Tools.jsx.
 const TOOLS = [
   { tag: "3D lab", title: "Ossevia", body: "A live 3D medical lab. Lecturers prepare and teach with it; students open it inside their portal without a second sign-in." },
   { tag: "Schedule", title: "Timetable", body: "Course outlines, lecturer allocation and a department timetable for each programme, with clashes checked across every timetable a lecturer teaches on." },
@@ -210,8 +210,8 @@ const HOW = [
 
 const FAQ = [
   {
-    q: "What does Varsitor do?",
-    a: "Varsitor brings proctored exams, live classrooms with recordings, grading, academic administration and a student portal into one platform, with role-based access for every office in a university.",
+    q: "What does Campusa do?",
+    a: "Campusa brings proctored exams, live classrooms with recordings, grading, academic administration and a student portal into one platform, with role-based access for every office in a university.",
   },
   {
     q: "What does the Suite include?",
@@ -235,7 +235,7 @@ const FAQ = [
   },
   {
     q: "Does it work on a phone?",
-    a: "Yes. Varsitor runs in the browser on computers and phones, and can be installed to the home screen like an app.",
+    a: "Yes. Campusa runs in the browser on computers and phones, and can be installed to the home screen like an app.",
   },
 ];
 
@@ -408,7 +408,7 @@ function QuoteForm() {
 }
 
 // Videos the platform admin chose for the home page ("Show on the home page" in Platform admin -> Tutorial
-// videos): showcase videos for universities considering Varsitor. Applicant how-tos ("Public") stay on the help
+// videos): showcase videos for universities considering Campusa. Applicant how-tos ("Public") stay on the help
 // and apply pages. The section and its menu link appear only when at least one is chosen.
 const API_BASE = import.meta.env.VITE_API_URL || "/api";
 function usePublicVideos() {
@@ -433,7 +433,7 @@ function HomeVideos({ videos }) {
     <section className="videos" id="videos">
       <span className="kicker">See it in action</span>
       <h2 className="display">Watch how it works.</h2>
-      <p className="section-lede">Short videos that walk through Varsitor, step by step.</p>
+      <p className="section-lede">Short videos that walk through Campusa, step by step.</p>
       <div className="video-grid">
         {videos.map((t) => {
           const open = openId === t.id;
@@ -491,10 +491,10 @@ export default function Home() {
       <section className="hero">
         <div className="hero-inner">
           <div className="hero-copy">
-            <span className="hero-eyebrow">Varsitor</span>
+            <span className="hero-eyebrow">Campusa</span>
             <h1>Where great teaching, fair exams and academic records come together.</h1>
             <p>
-              Varsitor began as an exam-invigilation tool and grew into the platform an
+              Campusa began as an exam-invigilation tool and grew into the platform an
               institution runs on: proctored exams, live teaching, grading, and the
               department-to-registrar chain of academic administration.
             </p>
@@ -543,10 +543,10 @@ export default function Home() {
       </section>
 
       <section className="solutions" id="tools">
-        <span className="kicker">Varsitor Tools</span>
+        <span className="kicker">Campusa Tools</span>
         <h2 className="display">Tools for research, teaching and records.</h2>
         <p className="section-lede">
-          Every tool is open to staff and students on Varsitor, inside the same sign-in.
+          Every tool is open to staff and students on Campusa, inside the same sign-in.
         </p>
         <div className="solution-grid">
           {TOOLS.map((t, i) => (
@@ -662,7 +662,7 @@ export default function Home() {
       </section>
 
       <footer className="home-footer">
-        <span>New to Varsitor? Your institution's coordinator can add you - reach out to them to get started.</span>
+        <span>New to Campusa? Your institution's coordinator can add you - reach out to them to get started.</span>
       </footer>
     </div>
   );

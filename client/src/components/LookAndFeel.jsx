@@ -1,6 +1,6 @@
 // Look and feel choosers (2026-11-23).
 // <PlatformLookPanel/>: platform admin sets the default look for every institution, and can preview any look in
-// this browser only. <InstitutionLookCard/>: an institution admin follows the Varsitor default or picks its own.
+// this browser only. <InstitutionLookCard/>: an institution admin follows the Campusa default or picks its own.
 import { useEffect, useState } from "react";
 import { getToken } from "../lib/staffApi.js";
 import { THEMES, applyTheme, previewTheme, refreshTheme, setPreview } from "../lib/theme.js";
@@ -102,7 +102,7 @@ export function PlatformLookPanel() {
         ))}
       </div>
       <p className="dash-sub" style={{ marginBottom: 0 }}>
-        Preview changes only this browser, so you can walk around Varsitor in another look before switching everyone.
+        Preview changes only this browser, so you can walk around Campusa in another look before switching everyone.
         {preview ? " You're previewing now." : ""}
       </p>
     </div>
@@ -123,13 +123,13 @@ export function InstitutionLookCard() {
   return (
     <div className="card builder-card">
       <span className="eyebrow">Look and feel</span>
-      <p className="dash-sub">How Varsitor looks for all staff and students of your institution. Your logo stays in the top bar.</p>
+      <p className="dash-sub">How Campusa looks for all staff and students of your institution. Your logo stays in the top bar.</p>
       {err && <p className="dash-error">{err}</p>}
       {msg && <p className="dash-notice">{msg}</p>}
       <label className="vt-radio">
         <input type="radio" name="vt-look" checked={choice === ""} onChange={() => setChoice("")} />
         <span>
-          Varsitor default <span className="dash-sub">(now {def ? def.name : "A · Academic editorial"})</span>
+          Campusa default <span className="dash-sub">(now {def ? def.name : "A · Academic editorial"})</span>
         </span>
       </label>
       {THEMES.map((t) => (

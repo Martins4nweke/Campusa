@@ -52,7 +52,7 @@ const TYPE_LABELS = {
 };
 
 // A reminder leaves the bell once it has been opened (remembered on this device).
-const DISMISS_KEY = "varsitor:dismissedReminders";
+const DISMISS_KEY = "campusa:dismissedReminders";
 const dismissedReminders = () => {
   try {
     return new Set(JSON.parse(localStorage.getItem(DISMISS_KEY) || "[]"));

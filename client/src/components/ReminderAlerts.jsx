@@ -5,7 +5,7 @@ import { playChime } from "../lib/chime.js";
 // Student portal: reminders that have just come due show as an alert at the top
 // with a bell sound. "Got it" hides one on this device. (Phones and laptops that
 // allowed notifications also get a push notification, from the server.)
-const KEY = "varsitor:dismissedReminders";
+const KEY = "campusa:dismissedReminders";
 const readDismissed = () => {
   try {
     return new Set(JSON.parse(localStorage.getItem(KEY) || "[]"));

@@ -6,7 +6,7 @@ import { sessionRevoked } from "../lib/sessions.js";
 import { socketMayRegister } from "../lib/sessionAccess.js";
 import { markThreadRead, lectureChatThreadKey } from "../lib/chatReads.js";
 
-const SECRET = process.env.JWT_SECRET || "varsitor-dev-secret-change-me";
+const SECRET = process.env.JWT_SECRET || "campusa-dev-secret-change-me";
 
 // WebRTC signaling relay — this server never sees or touches media
 // itself, only the SDP offer/answer and ICE candidates two browsers need

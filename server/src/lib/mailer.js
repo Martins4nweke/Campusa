@@ -12,13 +12,13 @@
 //
 // BRANDING: every email passes through brandHtml() below, which wraps the
 // caller's html (or, when only `text` is given, the text) in one shared
-// Varsitor layout — colour logo, a call-to-action button, a fallback link
+// Campusa layout — colour logo, a call-to-action button, a fallback link
 // and a footer. Callers keep writing the same simple <p>…</p> html they
 // always did; a paragraph that starts with a link becomes the button.
 // Pass `plain: true` to skip the wrapper for a one-off raw email.
 
 import nodemailer from "nodemailer";
-import { VARSITOR_MARK_PNG } from "./emailAssets.js";
+import { CAMPUSA_MARK_PNG } from "./emailAssets.js";
 import { pool } from "../db/pool.js";
 import { institutionAssets } from "./storage.js";
 
@@ -111,7 +111,7 @@ function styleBody(html) {
 
 // The university's own identity for the email header (logo + short name), looked up from the
 // institution id when the caller knows it, otherwise from the recipient's address. Only PNG/JPEG
-// logos are used (mail apps don't show SVG/WebP). Any problem just means "Varsitor only".
+// logos are used (mail apps don't show SVG/WebP). Any problem just means "Campusa only".
 const brandCache = new Map(); // institutionId -> { at, brand }
 const withTimeout = (p, ms) => Promise.race([p, new Promise((resolve) => setTimeout(() => resolve(null), ms))]);
 
@@ -209,7 +209,7 @@ export function brandHtml(innerHtml, { preheader = "", institution = null } = {}
     : "";
   return (
     `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
-    `<meta name="color-scheme" content="light"><title>Varsitor</title>` +
+    `<meta name="color-scheme" content="light"><title>Campusa</title>` +
     `<style>p{margin:0 0 14px;} a{color:${GOLD};}</style></head>` +
     `<body style="margin:0;padding:0;background:${PAPER};">${hidden}` +
     `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${PAPER}" style="background:${PAPER};"><tr><td align="center" style="padding:28px 14px;">` +
@@ -217,14 +217,14 @@ export function brandHtml(innerHtml, { preheader = "", institution = null } = {}
     // header
     `<tr><td style="padding:22px 30px 18px;border-bottom:1px solid ${BORDER};">` +
     `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>` +
-    `<td valign="middle"><img src="cid:varsitor-mark" width="36" height="36" alt="" style="display:block;border:0;"></td>` +
-    `<td valign="middle" style="padding-left:10px;font-family:Georgia,'Times New Roman',serif;font-size:24px;font-weight:bold;color:${INK};">Varsitor</td>` +
+    `<td valign="middle"><img src="cid:campusa-mark" width="36" height="36" alt="" style="display:block;border:0;"></td>` +
+    `<td valign="middle" style="padding-left:10px;font-family:Georgia,'Times New Roman',serif;font-size:24px;font-weight:bold;color:${INK};">Campusa</td>` +
     `</tr></table></td></tr>` +
     // body
     `<tr><td style="padding:28px 30px 12px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.6;color:#1c2530;">${body}</td></tr>` +
     // footer
     `<tr><td style="padding:16px 30px 24px;border-top:1px solid ${BORDER};font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.5;color:${MUTED};">` +
-    `This is an automated message from Varsitor. If you weren't expecting it, you can safely ignore it.` +
+    `This is an automated message from Campusa. If you weren't expecting it, you can safely ignore it.` +
     `</td></tr>` + by + `</table></td></tr></table></body></html>`
   );
 }
@@ -249,12 +249,12 @@ export async function sendMail({ to, subject, text, html, attachments, replyTo, 
     if (!plain && (html || text)) {
       const inner = html || textToHtml(text);
       const preheader = String(text || "").replace(/\s+/g, " ").trim().slice(0, 110);
-      // Every branded email carries the Varsitor logo and, when we know the university, its logo too.
+      // Every branded email carries the Campusa logo and, when we know the university, its logo too.
       const brand = await institutionBrand(institutionId, to);
       finalHtml = brandHtml(inner, { preheader, institution: brand ? { name: brand.name, fullName: brand.fullName, hasLogo: !!brand.logo } : null });
       finalAttachments = [
         ...(attachments || []),
-        { filename: "varsitor-mark.png", content: VARSITOR_MARK_PNG, cid: "varsitor-mark", contentType: "image/png", contentDisposition: "inline" },
+        { filename: "campusa-mark.png", content: CAMPUSA_MARK_PNG, cid: "campusa-mark", contentType: "image/png", contentDisposition: "inline" },
         ...(brand && brand.logo ? [{ filename: "university-logo", content: brand.logo.buf, cid: "institution-logo", contentType: brand.logo.contentType, contentDisposition: "inline" }] : []),
       ];
     }

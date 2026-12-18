@@ -16,10 +16,10 @@ import "./components/InstallPrompt.css";
 import KeyboardGuard from "./components/KeyboardGuard.jsx";
 import "./mobile.css";
 
-// Ossevia Study is the same code built with VITE_APP_MODE=study: only its own small page set, none of Varsitor's
+// Ossevia Study is the same code built with VITE_APP_MODE=study: only its own small page set, none of Campusa's
 // push, install or update prompts.
 const STUDY = import.meta.env.VITE_APP_MODE === "study";
-if (!STUDY) initTheme(); // Varsitor's look (A, B or C) before the first page draws
+if (!STUDY) initTheme(); // Campusa's look (A, B or C) before the first page draws
 // Meetings v2 stage A2: incoming calls (Accept / Decline) and missed-call notes on every page.
 const MeetingRingWatcher = STUDY ? () => null : lazy(() => import("./components/MeetingRingWatcher.jsx"));
 const StudyApp = STUDY ? lazy(() => import("./StudyApp.jsx")) : null;

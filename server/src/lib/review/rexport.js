@@ -32,7 +32,7 @@ export function buildR(res, { review = "", version = null, by = null, savedAt = 
   const add = (...x) => L.push(...x);
   add(
     "# ------------------------------------------------------------------------------------------------",
-    `# Jesse (Varsitor) ${JESSE_VERSION}: R script reproducing an analysis`,
+    `# Jesse (Campusa) ${JESSE_VERSION}: R script reproducing an analysis`,
     `# Review:   ${review}`,
     `# Analysis: ${version ? `${version}` : "current settings (not saved as a version)"}${by ? ` · saved by ${by}` : ""}${savedAt ? ` · ${new Date(savedAt).toISOString().slice(0, 10)}` : ""}`,
     `# Outcome:  ${o.name} · ${o.window} · ${o.measure}${o.unit ? ` (${o.unit})` : ""}${tr ? ` · analysed on the ${o.scale} scale` : ""}`,

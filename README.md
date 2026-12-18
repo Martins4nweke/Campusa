@@ -1,4 +1,4 @@
-# Varsitor — proctored exam platform (working prototype)
+# Campusa — proctored exam platform (working prototype)
 
 Institution-scoped proctored exam platform. Two working sides now: the
 **student flow** (join → device check → consent → timed exam → submit)
@@ -87,7 +87,7 @@ configured (STUN only — see `src/lib/rtc.js`), so a live connection can
 fail to establish on a restrictive/NAT-heavy network; that's real
 infrastructure to add before relying on this outside an open network.
 
-Demo login: `invigilator@dufuhs.edu.ng` / `varsitor-demo` (seeded — change
+Demo login: `invigilator@dufuhs.edu.ng` / `campusa-demo` (seeded — change
 before this goes anywhere real).
 
 ## Question builder + AI grading (new)
@@ -154,8 +154,8 @@ Requires Node 18+ and a local Postgres server.
 
 ```bash
 # 1. Database
-psql -c "CREATE ROLE varsitor WITH LOGIN PASSWORD 'varsitor_dev';"
-psql -c "CREATE DATABASE varsitor OWNER varsitor;"
+psql -c "CREATE ROLE campusa WITH LOGIN PASSWORD 'campusa_dev';"
+psql -c "CREATE DATABASE campusa OWNER campusa;"
 # (or edit server/.env's DATABASE_URL to point at your own Postgres)
 
 # 2. Server

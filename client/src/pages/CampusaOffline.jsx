@@ -4,9 +4,9 @@ import OfflinePanel from "../components/OfflinePanel.jsx";
 import { getStudentToken } from "../lib/studentApi.js";
 import { getToken } from "../lib/staffApi.js";
 
-// Ossevia without internet inside Varsitor (students and lecturers): the same download page as Ossevia Study, with the
+// Ossevia without internet inside Campusa (students and lecturers): the same download page as Ossevia Study, with the
 // pass and the saved files kept per kind of sign-in (student or staff) on this device.
-export default function VarsitorOffline({ mode }) {
+export default function CampusaOffline({ mode }) {
   const student = mode === "student";
   if (student ? !getStudentToken() : !getToken()) return <Navigate to={student ? "/student/login" : "/staff/login"} replace />;
   const home = student ? "/student" : "/staff/classroom";

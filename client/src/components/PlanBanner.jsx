@@ -34,7 +34,7 @@ export default function PlanBanner() {
   const key = notices.map((n) => `${n.key}:${n.level}`).join("|");
   let dismissed = false;
   try {
-    dismissed = sessionStorage.getItem("varsitor_plan_banner") === key;
+    dismissed = sessionStorage.getItem("campusa_plan_banner") === key;
   } catch {
     /* no storage */
   }
@@ -46,7 +46,7 @@ export default function PlanBanner() {
   function close() {
     setClosedKey(key);
     try {
-      sessionStorage.setItem("varsitor_plan_banner", key);
+      sessionStorage.setItem("campusa_plan_banner", key);
     } catch {
       /* no storage */
     }

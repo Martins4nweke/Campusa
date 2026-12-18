@@ -362,7 +362,7 @@ export default function PlatformUsage() {
           <p className="dash-sub" style={{ marginTop: 10, fontSize: 11.5 }}>
             <strong>Students</strong> = distinct students on active course rosters. <strong>AI exams</strong> = students'
             exams whose essays were marked with AI this month. <strong>LiveKit</strong> and <strong>Files</strong> are
-            worked out from Varsitor's own records (lecture times and stored-file sizes), because LiveKit and Supabase do
+            worked out from Campusa's own records (lecture times and stored-file sizes), because LiveKit and Supabase do
             not report usage per institution; their dashboards remain the source for what you are actually billed.
             Gemini usage is counted from now on. {data.platform.ai.unattributed > 0 ? `${fmt(data.platform.ai.unattributed)} AI call(s) could not be linked to an institution. ` : ""}
             {data.platform.storageUnattributedBytes ? `${bytes(data.platform.storageUnattributedBytes)} of stored files are not linked to an institution (for example assignment files). ` : ""}

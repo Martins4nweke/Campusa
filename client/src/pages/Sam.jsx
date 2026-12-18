@@ -288,7 +288,7 @@ function Report({ mode, entries, results, citations, style, filter, setFilter, r
 
       <section className="thx-card">
         <strong>How to report it</strong>
-        <p className="sp-para">References were checked against Crossref and PubMed with Sam {VERSION} (Varsitor) for existence, bibliographic accuracy and retraction.</p>
+        <p className="sp-para">References were checked against Crossref and PubMed with Sam {VERSION} (Campusa) for existence, bibliographic accuracy and retraction.</p>
         <p className="thx-small">Sam compares the authors, year, title, journal, volume, pages and DOI with the published record; retractions come from Crossref (including Retraction Watch) and PubMed. A reference Sam can't find isn't necessarily wrong: check it by hand.</p>
       </section>
     </>

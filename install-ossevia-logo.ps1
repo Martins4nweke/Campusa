@@ -5,7 +5,7 @@
 param([string]$Root = "")
 $ErrorActionPreference = "Stop"
 if (-not $Root) { $Root = if (Test-Path ".\client\src\components") { (Get-Location).Path } else { "C:\Users\USER\Projects\invigil-app" } }
-if (-not (Test-Path (Join-Path $Root "client\src\components"))) { Write-Host "STOPPED: no client\src\components in $Root. Run this from your Varsitor folder." -ForegroundColor Red; exit 1 }
+if (-not (Test-Path (Join-Path $Root "client\src\components"))) { Write-Host "STOPPED: no client\src\components in $Root. Run this from your Campusa folder." -ForegroundColor Red; exit 1 }
 Set-Location $Root
 function Stop-Om($m) { Write-Host ("STOPPED (nothing was changed): " + $m) -ForegroundColor Red; exit 1 }
 function Get-OmPath($rel) { Join-Path $Root ($rel -replace '/', [IO.Path]::DirectorySeparatorChar) }

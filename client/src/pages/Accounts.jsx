@@ -41,7 +41,7 @@ export default function Accounts() {
   // Official transcript + Verification of Academic Records requests —
   // same "confirm payment, hand off to the Registrar/VC" queue shape as
   // Student transcript above, just their own queues (see
-  // varsitor-pending-corrections.md Sections B/H).
+  // campusa-pending-corrections.md Sections B/H).
   const [officialTranscriptRequests, setOfficialTranscriptRequests] = useState([]);
   const [officialTranscriptRefs, setOfficialTranscriptRefs] = useState({});
   const [academicVerificationRequests, setAcademicVerificationRequests] = useState([]);

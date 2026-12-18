@@ -22,7 +22,7 @@ export default function Submitted() {
   // student who just finished an exam (came from ExamRoom, no state, an
   // exam workstation that should hand itself back to the join screen,
   // /join — not the marketing homepage at "/" now that one exists, see
-  // DECISIONS.md "Varsitor rename + homepage") vs. one who clicked "View
+  // DECISIONS.md "Campusa rename + homepage") vs. one who clicked "View
   // result" on an already-submitted exam from their own Student Portal
   // (StudentPortal.jsx passes { from: "portal" } — they're signed in and
   // mid-session there, and landing on the join/landing page instead of

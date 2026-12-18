@@ -67,13 +67,13 @@ export function describe(card) {
 export function buildTags({ origin, short, card }) {
   const url = `${origin}/apply/${encodeURIComponent(short)}`;
   const haveCard = !!(card && card.found && card.name);
-  const title = haveCard ? `Apply to ${card.name}` : "Apply online | Varsitor";
+  const title = haveCard ? `Apply to ${card.name}` : "Apply online | Campusa";
   const description = haveCard
     ? describe(card)
     : "Apply to your university online: create your applicant account, choose your programme and submit your documents.";
-  const siteName = haveCard ? `${card.name} - Admissions` : "Varsitor";
+  const siteName = haveCard ? `${card.name} - Admissions` : "Campusa";
   const logo = haveCard && card.logoPath && API.startsWith("http") ? `${API}${card.logoPath}` : null;
-  const image = logo || `${origin}/varsitor-og.png`;
+  const image = logo || `${origin}/campusa-og.png`;
   const tags = [
     `<meta name="description" content="${esc(description)}">`,
     `<meta property="og:type" content="website">`,
@@ -82,7 +82,7 @@ export function buildTags({ origin, short, card }) {
     `<meta property="og:description" content="${esc(description)}">`,
     `<meta property="og:url" content="${esc(url)}">`,
     `<meta property="og:image" content="${esc(image)}">`,
-    `<meta property="og:image:alt" content="${esc(haveCard ? `${card.name} logo` : "Varsitor")}">`,
+    `<meta property="og:image:alt" content="${esc(haveCard ? `${card.name} logo` : "Campusa")}">`,
     `<meta name="twitter:card" content="${logo ? "summary" : "summary_large_image"}">`,
     `<meta name="twitter:title" content="${esc(title)}">`,
     `<meta name="twitter:description" content="${esc(description)}">`,
@@ -92,7 +92,7 @@ export function buildTags({ origin, short, card }) {
   return { title, tags: tags.join("\n    "), haveCard };
 }
 
-// The app's own index.html already carries Varsitor preview tags; they are
+// The app's own index.html already carries Campusa preview tags; they are
 // removed first so crawlers only ever see the university's.
 export function injectTags(html, { title, tags }) {
   let out = html.replace(/<meta\s+(?:name|property)=["'](?:description|og:[^"']*|twitter:[^"']*|theme-color)["'][^>]*>\s*/gi, "");

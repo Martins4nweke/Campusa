@@ -83,7 +83,7 @@ export default function MedvrPilotPanel({ institutions }) {
   };
 
   const staffInviteNote = (v) => !v ? "" : [
-    v.notice ? ` Varsitor notice sent to ${v.notice}.` : "",
+    v.notice ? ` Campusa notice sent to ${v.notice}.` : "",
     v.emailQueued ? ` Email is being sent to ${v.emailQueued}.` : "",
     v.mailerOff ? " Email is not set up on the server, so no email was sent." : "",
     v.noEmail?.length ? ` No valid email on file: ${v.noEmail.join(", ")}.` : "",
@@ -274,7 +274,7 @@ export default function MedvrPilotPanel({ institutions }) {
             </div>
             <div style={{ display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap", margin: "0 0 8px" }}>
               <span>Tell them:</span>
-              <label><input type="checkbox" checked={tellNotice} onChange={(e) => setTellNotice(e.target.checked)} /> Notice in Varsitor</label>
+              <label><input type="checkbox" checked={tellNotice} onChange={(e) => setTellNotice(e.target.checked)} /> Notice in Campusa</label>
               <label><input type="checkbox" checked={tellStaffEmail} onChange={(e) => setTellStaffEmail(e.target.checked)} /> Email</label>
               <span className="dash-sub" style={{ fontSize: 11 }}>A reminder goes automatically after 3 days to anyone who has not agreed.</span>
             </div>

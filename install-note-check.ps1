@@ -429,7 +429,7 @@ else {
 - **Change**: in the lab's note strip (lecturers only): "Check this note" sends each sentence of the page with its underlined parts and what each opens to Claude, which only reports the ones that look clearly wrong or unrelated (nothing in the note or the views is changed). "Not useful" appears after a tap: it reports that tap. Both go into one list in Platform admin > "Note tapping reports", where the matching rules are fixed from, then the row is marked Done.
 - **Cost and limits**: one Claude call per check (the existing AI key and model, `MEDVR_AI_MODEL`), up to 50 sentences each, 12 checks per lecturer per hour, usage recorded as `note_check`. It does not use the Make 3D-ready conversion credits. Claude's answer is cleaned: only sentences and underlined parts that were really sent can be flagged.
 - **Tap time is unchanged**: the fixed rules still decide what opens, so taps stay instant, offline-capable and the same every day.
-- **Not covered**: Ossevia Study lecturers (a different sign-in); only Varsitor staff in the lab. Sentences with no underline are not checked (no "missed" detection yet).
+- **Not covered**: Ossevia Study lecturers (a different sign-in); only Campusa staff in the lab. Sentences with no underline are not checked (no "missed" detection yet).
 - **Files**: `server/src/routes/medvrNoteCheck.js` (new), `server/src/index.js`, `client/src/lib/noteCheckApi.js` (new), `client/src/components/TapReportsPanel.jsx` (new), `client/src/components/MedvrAccessPanel.jsx`, `client/src/components/MedVRLab.jsx`, `DECISIONS.md`. The table `medvr_tap_reports` is created automatically.
 - **Not checked here**: a live run with the Claude key and a real note.
 '@

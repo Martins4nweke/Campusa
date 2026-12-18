@@ -112,7 +112,7 @@ export default function MyRoom({ staffId, branded, compact = false }) {
         <input className="mtg-input" value={name} onChange={(e) => setName(e.target.value)} placeholder={room ? "Change the name of your link (optional)" : "Choose a short name (optional), for example martins"} maxLength={12} aria-label="Room name" />
         <button className="btn" disabled={busy || (room && (room.live || !name.trim()))} onClick={room ? rename : create}>{room ? "Save name" : "Create my room"}</button>
       </div>
-      <p className="mtg-sub">Optional. Use 4 to 12 letters or numbers. If you leave it empty, Varsitor gives your room a random code.{room && room.live ? " You can change the name when your room is closed." : ""}</p>
+      <p className="mtg-sub">Optional. Use 4 to 12 letters or numbers. If you leave it empty, Campusa gives your room a random code.{room && room.live ? " You can change the name when your room is closed." : ""}</p>
       {note && <p className="mtg-sub" role="status">{note}</p>}
     </section>
   );

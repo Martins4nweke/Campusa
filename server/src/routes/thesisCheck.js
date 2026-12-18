@@ -558,7 +558,7 @@ thesisCheckRouter.post(
 
 // ---------------------------------------------------------------- automatic fix (package 2)
 // The student (or staff member) chooses the same Word file again: nothing is stored, so its fingerprint must match
-// the checked file. Varsitor writes a corrected copy (formatting only, or as tracked changes), checks the copy,
+// the checked file. Campusa writes a corrected copy (formatting only, or as tracked changes), checks the copy,
 // saves that check, and sends the copy back. The new check's id comes in the X-Thesis-Check header.
 async function fixRoute(req, res, ownerCol, ownerId, ctx, who) {
   const c = await checkRow(req.params.id, ownerCol, ownerId);
@@ -613,7 +613,7 @@ const newCode = () => {
 function appBase(req) {
   const o = String(req.query.origin || "");
   if (/^https?:\/\/[\w.\-:]+$/i.test(o)) return o.replace(/\/$/, "");
-  return ((process.env.CLIENT_URL || process.env.CORS_ORIGIN || "").split(",")[0] || "").trim().replace(/\/$/, "") || "https://varsitor.com";
+  return ((process.env.CLIENT_URL || process.env.CORS_ORIGIN || "").split(",")[0] || "").trim().replace(/\/$/, "") || "https://campusa.com";
 }
 const certificateReady = (c) => !!(c.final_at && c.review_status === "confirmed" && c.must_count === 0);
 async function certificateFor(req, res, c, ctx) {

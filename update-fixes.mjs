@@ -1,4 +1,4 @@
-// Fixes to apply AFTER varsitor-update's install.ps1 (run from the project root):
+// Fixes to apply AFTER campusa-update's install.ps1 (run from the project root):
 //   node update-fixes.mjs
 // 1. Adds the "Student messages" link to the staff sidebar (the installer's
 //    own edit expects the old pill-style nav and prints NOT FOUND).

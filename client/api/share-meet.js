@@ -33,17 +33,17 @@ function when(value) {
 }
 
 export function buildCard({ origin, code, info }) {
-  let title = "Varsitor Meeting";
+  let title = "Campusa Meeting";
   let description = "You have been invited to a meeting. Tap to join. No download needed.";
   let image = "og-meet2.jpg";
   if (info && info.found) {
     if (info.ended) {
-      title = "This meeting has ended | Varsitor";
+      title = "This meeting has ended | Campusa";
       description = "Please ask the host for a new link.";
     } else if (info.private) {
       image = "og-meet2-private.jpg";
     } else {
-      const who = info.brand ? info.brand.name : "Varsitor";
+      const who = info.brand ? info.brand.name : "Campusa";
       title = `${!info.title || (info.brand && info.title === "Staff meeting") ? "Meeting" : info.title} · ${who}`;
       const host = (info.brand ? `Part of ${info.brand.parent}. ` : "") + (info.host ? `Hosted by ${info.host}. ` : "");
       const start = info.scheduledAt ? `Starts ${when(info.scheduledAt)}. ` : "";
@@ -57,13 +57,13 @@ export function buildCard({ origin, code, info }) {
   const tags = [
     `<meta name="description" content="${esc(description)}">`,
     `<meta property="og:type" content="website">`,
-    `<meta property="og:site_name" content="Varsitor">`,
+    `<meta property="og:site_name" content="Campusa">`,
     `<meta property="og:title" content="${esc(title)}">`,
     `<meta property="og:description" content="${esc(description)}">`,
     `<meta property="og:url" content="${esc(url)}">`,
     `<meta property="og:image" content="${esc(img)}">`,
     ...(custom ? [] : [`<meta property="og:image:type" content="image/jpeg">`, `<meta property="og:image:width" content="1200">`, `<meta property="og:image:height" content="630">`]),
-    `<meta property="og:image:alt" content="Varsitor meeting">`,
+    `<meta property="og:image:alt" content="Campusa meeting">`,
     `<meta name="twitter:card" content="${custom ? "summary" : "summary_large_image"}">`,
     `<meta name="twitter:title" content="${esc(title)}">`,
     `<meta name="twitter:description" content="${esc(description)}">`,

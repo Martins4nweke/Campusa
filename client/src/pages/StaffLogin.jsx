@@ -12,7 +12,7 @@ import PasswordInput from "../components/PasswordInput.jsx";
 // the password") — same reasoning as StudentLogin.jsx's version: only
 // the email is kept, never the password, which is left to the
 // browser's own native password manager instead.
-const REMEMBER_KEY = "varsitor_staff_remember";
+const REMEMBER_KEY = "campusa_staff_remember";
 
 function loadRemembered() {
   try {

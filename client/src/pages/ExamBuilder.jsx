@@ -583,7 +583,7 @@ export default function ExamBuilder() {
     }
   }
 
-  // Varsitor sends the email itself: each student gets the exam date and time
+  // Campusa sends the email itself: each student gets the exam date and time
   // converted to their own time zone (learned from their browser; the sender's
   // zone is used for anyone not seen online yet), plus a calendar file.
   async function emailJoinLink() {

@@ -26,7 +26,7 @@ export const brandApi = {
 };
 
 // The department a person is working as right now (one person can belong to several). Remembered per person on this device.
-const key = (staffId) => `varsitor_active_dept_${staffId || "x"}`;
+const key = (staffId) => `campusa_active_dept_${staffId || "x"}`;
 export function getActiveDept(staffId) {
   try {
     return localStorage.getItem(key(staffId)) || "";
@@ -49,4 +49,4 @@ export const getMineCache = (staffId) => (mineCache && mineCache.staffId === sta
 export const setMineCache = (staffId, data) => {
   mineCache = data ? { staffId, data } : null;
 };
-export const BRAND_CHANGED = "varsitor-brand-changed";
+export const BRAND_CHANGED = "campusa-brand-changed";

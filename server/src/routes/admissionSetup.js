@@ -195,7 +195,7 @@ admissionSetupRouter.get(
 // ---------------------------------------------------------------------------
 // Email the application link (2026-10-23). The Admissions HOD types up to 10
 // addresses and an optional short note; the SERVER builds the email itself
-// (branded layout, Varsitor + university logos) from the institution's own
+// (branded layout, Campusa + university logos) from the institution's own
 // settings. Nobody can supply their own HTML or link, so this cannot be used
 // to send arbitrary mail from the platform's address. Replies go to the sender.
 // ---------------------------------------------------------------------------

@@ -1,4 +1,4 @@
-# Varsitor Platform Blueprint — Department/Session/Admission/Transcript System
+# Campusa Platform Blueprint — Department/Session/Admission/Transcript System
 
 Status: **design complete, nothing built yet.** This is the reference document for the
 phase-by-phase build that follows. Update it as decisions change; treat it the same way

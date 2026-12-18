@@ -177,7 +177,7 @@ export default function ThesisCheck({ mode }) {
               </div>
             </div>
             <p className="thx-small">
-              Upload the Word (.docx) file. Your file isn't kept: Varsitor reads it, makes the report and saves only the report. No AI is used, so the
+              Upload the Word (.docx) file. Your file isn't kept: Campusa reads it, makes the report and saves only the report. No AI is used, so the
               same file always gets the same report.
               {ov.me?.canManage && (
                 <>
@@ -270,7 +270,7 @@ export default function ThesisCheck({ mode }) {
                   </span>
                 </summary>
                 <p className="thx-small">
-                  These lines don't use Word's heading styles, so Varsitor treated them as headings because they're bold, in capitals or larger. If one
+                  These lines don't use Word's heading styles, so Campusa treated them as headings because they're bold, in capitals or larger. If one
                   isn't a heading, ignore the heading checks for it. Using Word's Heading 1, 2 and 3 styles avoids this.
                 </p>
                 <ul className="thx-plain">
@@ -288,7 +288,7 @@ export default function ThesisCheck({ mode }) {
               <div className="thx-final">
                 <div>
                   <strong>Fix {rep.counts.format} formatting {rep.counts.format === 1 ? "problem" : "problems"}</strong>
-                  <span>Varsitor makes a corrected copy of your file. Your words are never changed.</span>
+                  <span>Campusa makes a corrected copy of your file. Your words are never changed.</span>
                 </div>
                 <button className="btn primary" onClick={() => setFixOpen(true)}>
                   Fix the auto-fixable
@@ -450,7 +450,7 @@ const FIX_LABEL = {
 };
 
 // "Fix the auto-fixable": lists the formatting problems by kind (each can be unticked), then asks for the same Word
-// file again (nothing is kept on Varsitor) and downloads the corrected copy.
+// file again (nothing is kept on Campusa) and downloads the corrected copy.
 function FixDialog({ mode, result, onClose, onFixed }) {
   const items = result.report.groups.flatMap((g) => g.items).filter((i) => i.level === "format");
   const byFix = new Map();
@@ -538,7 +538,7 @@ function FixDialog({ mode, result, onClose, onFixed }) {
               <span>Show the fixes as tracked changes, so you or your supervisor can review each one in Word</span>
             </label>
             {must > 0 && <p className="thx-small">Still yours to fix: {must} must-fix {must === 1 ? "item" : "items"}.</p>}
-            <p className="thx-small">Varsitor doesn't keep your file, so you'll be asked to choose it again: the same file you checked ({result.fileName}).</p>
+            <p className="thx-small">Campusa doesn't keep your file, so you'll be asked to choose it again: the same file you checked ({result.fileName}).</p>
             {err && <p className="thx-err">{err}</p>}
           </>
         )}

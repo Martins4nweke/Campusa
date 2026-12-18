@@ -8,12 +8,12 @@ import "./PushPrompt.css";
 // supports it, a small bar at the top offers "Turn on". After they allow it
 // once, this browser is registered quietly every time they sign in. Never
 // shown on exam / lecture pages, and not again for 14 days after "Not now".
-// Works on computers, Android, and iPhone/iPad once Varsitor is installed to
+// Works on computers, Android, and iPhone/iPad once Campusa is installed to
 // the Home Screen (iOS 16.4+).
 
 const BASE = import.meta.env.VITE_API_URL || "/api";
 const HIDE_ON = [/^\/session\//, /^\/lecture/, /^\/l\//, /^\/staff\/classroom\/(live|classic|meet)\//];
-const KEY = "varsitor-push-dismissed";
+const KEY = "campusa-push-dismissed";
 const DAYS = 14;
 
 const supported = () =>
@@ -73,9 +73,9 @@ export default function PushPrompt() {
         const { publicKey } = await fetch(`${BASE}/push/public-key`).then((r) => r.json());
         if (!publicKey || cancelled) return;
         if (Notification.permission === "granted") {
-          const done = sessionStorage.getItem("varsitor-push-ok");
+          const done = sessionStorage.getItem("campusa-push-ok");
           if (done !== token.slice(-12)) {
-            if (await subscribe(token)) sessionStorage.setItem("varsitor-push-ok", token.slice(-12));
+            if (await subscribe(token)) sessionStorage.setItem("campusa-push-ok", token.slice(-12));
           }
         } else if (Notification.permission === "default" && !recentlyDismissed()) {
           if (!cancelled) setOffer(true);
@@ -97,7 +97,7 @@ export default function PushPrompt() {
       const result = await Notification.requestPermission();
       if (result === "granted") {
         await subscribe(token);
-        sessionStorage.setItem("varsitor-push-ok", token.slice(-12));
+        sessionStorage.setItem("campusa-push-ok", token.slice(-12));
         api("/push/test", token, {}).catch(() => {}); // a first notification, so they can see it works
         setNote("Notifications are on.");
         setTimeout(() => setOffer(false), 1800);

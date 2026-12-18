@@ -84,7 +84,7 @@ export function useSmoothPlayback(room) {
   }, [room]);
 }
 
-const PREF = "varsitor:noise-filter";
+const PREF = "campusa:noise-filter";
 const readPref = () => {
   try {
     const v = localStorage.getItem(PREF);

@@ -570,7 +570,7 @@ function Import({ mode, p }) {
       <section className="thx-card">
         <strong>Import search results</strong>
         <p className="thx-small">
-          Import one file per database or register, exactly as exported, so the PRISMA diagram shows each source. Varsitor reads RIS (Scopus, Web of Science, EBSCO/CINAHL, Embase, Cochrane, AJOL, EndNote, Zotero, Mendeley), PubMed/MEDLINE (.nbib or .txt), Web of Science plain text, EndNote (.enw), BibTeX and CSV. The file is read on your device; only the references are sent.
+          Import one file per database or register, exactly as exported, so the PRISMA diagram shows each source. Campusa reads RIS (Scopus, Web of Science, EBSCO/CINAHL, Embase, Cochrane, AJOL, EndNote, Zotero, Mendeley), PubMed/MEDLINE (.nbib or .txt), Web of Science plain text, EndNote (.enw), BibTeX and CSV. The file is read on your device; only the references are sent.
         </p>
         <label
           className={"rv-drop" + (drag ? " on" : "")}
@@ -1193,7 +1193,7 @@ function Team({ mode, p }) {
       {lead && (
         <>
           <div className="sp-h">Invite someone</div>
-          <p className="thx-small">Each code works once. The person opens Tools › {TOOL.name} on Varsitor (staff or student) and enters it under "Join a review". Reviewers screen; leads also import, resolve conflicts and change settings.</p>
+          <p className="thx-small">Each code works once. The person opens Tools › {TOOL.name} on Campusa (staff or student) and enters it under "Join a review". Reviewers screen; leads also import, resolve conflicts and change settings.</p>
           <div className="thx-row">
             <label className="thx-f">
               <span>Role</span>
@@ -1367,12 +1367,12 @@ function WriteUp({ mode, p }) {
   const names = srcs.length ? srcs.map((x) => x.name) : ["[databases]"];
   const list = (a) => (a.length <= 1 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1]);
   const kap = (a) => (a.n && a.kappa != null ? ` Agreement between reviewers was ${pct(a.agreement)} (Cohen's κ = ${a.kappa.toFixed(2)}, ${a.label}).` : "");
-  const methods = `Records retrieved from ${list(names)} ${w("will be", "were")} imported into ${TOOL.name} version ${TOOL.version} (Varsitor), ${TOOL.what}, where duplicate records ${w("will be", "were")} identified automatically (matching DOI, or title and publication year); records with near-identical titles (same first author, publication years within one year) ${w("will be", "were")} then listed as possible duplicates and checked by [the review lead]. ${
+  const methods = `Records retrieved from ${list(names)} ${w("will be", "were")} imported into ${TOOL.name} version ${TOOL.version} (Campusa), ${TOOL.what}, where duplicate records ${w("will be", "were")} identified automatically (matching DOI, or title and publication year); records with near-identical titles (same first author, publication years within one year) ${w("will be", "were")} then listed as possible duplicates and checked by [the review lead]. ${
     two ? `Two reviewers ([initials]) ${w("will independently screen", "independently screened")} the titles and abstracts against the eligibility criteria${p.settings.blind ? ", blind to each other's decisions" : ""}.` : `One reviewer ([initials]) ${w("will screen", "screened")} the titles and abstracts against the eligibility criteria, and [a second reviewer ${w("will check", "checked")} a random [x]% sample].`
   } Records judged potentially eligible ${w("will be", "were")} retrieved in full text and ${two ? `independently assessed by the same reviewers` : "assessed"}, with the reason for each exclusion recorded. ${two ? `Disagreements at either stage ${w("will be", "were")} resolved by discussion or, when needed, by [a third reviewer].` : ""}${tense === "past" && two ? kap(s.agreement.ta).replace("Agreement between reviewers", "At title and abstract screening, agreement between reviewers") + kap(s.agreement.ft).replace("Agreement between reviewers", "At full-text screening, agreement") : ""}`.replace(/\s+/g, " ").trim();
   const st = p.settings;
   const robG = ROB_GUIDE.find((g) => g.key === st.robTool);
-  const dataRob = `Data ${w("will be", "were")} extracted into a standardised form in ${TOOL.name} version ${TOOL.version} (Varsitor), piloted on [two] included studies. ${
+  const dataRob = `Data ${w("will be", "were")} extracted into a standardised form in ${TOOL.name} version ${TOOL.version} (Campusa), piloted on [two] included studies. ${
     st.extractionMode === "double" ? `Two reviewers ([initials]) ${w("will extract", "independently extracted")} data from each study; discrepancies ${w("will be", "were")} resolved by discussion or by [a third reviewer].` : `One reviewer ([initials]) ${w("will extract", "extracted")} data and a second reviewer ([initials]) ${w("will check", "checked")} the extracted data against the full texts.`
   } Extracted items ${w("will include", "included")} ${st.fields.filter((x) => x.id !== "study_id" && x.id !== "notes").slice(0, 8).map((x) => x.label.replace(/\s*\(.*\)$/, "").toLowerCase()).join(", ")}, and outcome data (means, standard deviations and numbers analysed for continuous outcomes; numbers of events and participants for dichotomous outcomes). Risk of bias ${w("will be", "was")} assessed ${st.extractionMode === "double" ? "independently by two reviewers " : ""}using ${st.robToolName}${robG && robG.cite && !/^As /.test(robG.cite) ? ` [cite: ${robG.cite}]` : ""}${st.robDomains.length ? `, covering ${st.robDomains.map((x) => x.replace(/\s*\(.*\)$/, "").toLowerCase()).join(", ")}` : ""}; each study ${w("will be", "was")} given an overall judgement of ${(st.robTool === "rob2" ? ["low risk", "some concerns", "high risk"] : st.robTool === "robins_i" ? ["low", "moderate", "serious", "critical risk"] : st.robTool === "nos" ? ["good", "fair", "poor quality"] : ["low", "unclear", "high risk"]).join(", ").replace(/, ([^,]*)$/, " or $1")}.`.replace(/\s+/g, " ").trim();
   const reasons = Object.entries(f.excludedFullText).map(([r, v]) => `${r.toLowerCase()}, n = ${n(v)}`);
@@ -1400,7 +1400,7 @@ function WriteUp({ mode, p }) {
             {copied === "m" ? "Copied" : "Copy"}
           </button>
         </div>
-        <p className="thx-small">Replace the [brackets]. Cite the software as: {TOOL.name} version {TOOL.version} [software]. Varsitor; {new Date().getFullYear()}.</p>
+        <p className="thx-small">Replace the [brackets]. Cite the software as: {TOOL.name} version {TOOL.version} [software]. Campusa; {new Date().getFullYear()}.</p>
       </section>
       <section className="thx-card">
         <strong>Methods: data collection and risk of bias (PRISMA 2020 items 9 and 11)</strong>

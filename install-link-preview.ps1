@@ -1,6 +1,6 @@
-# Varsitor - link preview (WhatsApp, Facebook, LinkedIn, Slack...) 2026-10-05
-# Shows "Varsitor", its eye logo and tagline when the link is pasted.
-# Files: client\index.html (changed); client\public\varsitor-og.png and apple-touch-icon.png (new).
+# Campusa - link preview (WhatsApp, Facebook, LinkedIn, Slack...) 2026-10-05
+# Shows "Campusa", its eye logo and tagline when the link is pasted.
+# Files: client\index.html (changed); client\public\campusa-og.png and apple-touch-icon.png (new).
 $ErrorActionPreference = "Stop"
 $root = "C:\Users\USER\Projects\invigil-app"
 Set-Location $root
@@ -47,7 +47,7 @@ ZS10b3VjaC1pY29uIiBocmVmPSIvYXBwbGUtdG91Y2gtaWNvbi5wbmciIC8+DQogIDwvaGVhZD4NCiAg
 diBpZD0icm9vdCI+PC9kaXY+DQogICAgPHNjcmlwdCB0eXBlPSJtb2R1bGUiIHNyYz0iL3NyYy9tYWluLmpzeCI+PC9zY3JpcHQ+
 DQogIDwvYm9keT4NCjwvaHRtbD4=
 '@ },
-@{ Path = "client\public\varsitor-og.png"; Before = "ANY"; After = "ANY"; Binary = $true; B64 = @'
+@{ Path = "client\public\campusa-og.png"; Before = "ANY"; After = "ANY"; Binary = $true; B64 = @'
 iVBORw0KGgoAAAANSUhEUgAABLAAAAJ2CAIAAADAIuwLAADI+0lEQVR42uzddXwUR8MH8Jndk1xcCAmEICG4uxUoVlqguFPcoUix
 IqUthdKW0kIpVihSKO7u7u4aPEiQ+CWXk515/riQJ41eTnKX8Pt+eD/v08vu3N6s3P5uZmfozmmlCQAAAAAAAHx4BFQBAAAAAAAA
 AiEAAAAAAAAgEAIAAAAAAAACIQAAAAAAACAQAgAAAAAAAAIhAAAAAAAAIBACAAAAAAAAAiEAAAAAAAAgEAIAAAAAAAACIQAAAAAA

@@ -263,6 +263,6 @@ surveysRouter.get("/platform-admin/surveys/:id/export.xlsx", ...admin, ah(async 
   const buf = XLSX.write(wb, { type: "buffer", bookType: "xlsx" });
   const safe = s.title.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").slice(0, 40) || "survey";
   res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-  res.setHeader("Content-Disposition", `attachment; filename="varsitor-${safe}-results.xlsx"`);
+  res.setHeader("Content-Disposition", `attachment; filename="campusa-${safe}-results.xlsx"`);
   res.send(buf);
 }));

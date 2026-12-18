@@ -676,7 +676,7 @@ export default function ExamRoom() {
       // DroidCam/OBS) rather than always grabbing the browser's default.
       // A phone or tablet is only ever given its front camera, and any camera
       // left open by an earlier attempt is released first (see lib/cameraSetup.js).
-      const selectedCameraId = sessionStorage.getItem("varsitor:camera:" + sessionId) || "";
+      const selectedCameraId = sessionStorage.getItem("campusa:camera:" + sessionId) || "";
       const earlier = faceStreamRef.current;
       faceStreamRef.current = null;
       face = await openFaceCamera({ deviceId: selectedCameraId, audio: true, previous: earlier });
@@ -759,7 +759,7 @@ export default function ExamRoom() {
       // Do not leave a camera running behind a failed start: the next try opens a fresh one.
       if (face && face !== faceStreamRef.current) stopStream(face);
       setGateError(
-        "Varsitor needs your camera and full screen shared to begin. Allow both, then try again."
+        "Campusa needs your camera and full screen shared to begin. Allow both, then try again."
       );
     }
   }

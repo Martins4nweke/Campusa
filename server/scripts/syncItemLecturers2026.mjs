@@ -44,9 +44,9 @@ try {
     if (changed) plan.push({ t, next });
   }
   if (!plan.length) console.log("Nothing to change.");
-  else if (!APPLY) console.log("Run again with --apply to make the change. Then reload Varsitor, press Place automatically and Save.");
+  else if (!APPLY) console.log("Run again with --apply to make the change. Then reload Campusa, press Place automatically and Save.");
   else {
     for (const p of plan) await pool.query("UPDATE tt_timetables SET items = $2, updated_at = now() WHERE id = $1", [p.t.id, JSON.stringify(p.next)]);
-    console.log(`Done: ${plan.length} timetable(s) updated. Reload Varsitor, press Place automatically and Save.`);
+    console.log(`Done: ${plan.length} timetable(s) updated. Reload Campusa, press Place automatically and Save.`);
   }
 } catch (e) { console.error(e.message); process.exitCode = 1; } finally { await pool.end(); }

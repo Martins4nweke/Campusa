@@ -120,7 +120,7 @@ dotenv.config();
 // anyone forge a valid token for any account. Refuse to start in
 // production with it unset or left at that default, rather than silently
 // running insecurely. Local dev (no NODE_ENV=production) is unaffected.
-const INSECURE_DEFAULT_JWT_SECRET = "varsitor-dev-secret-change-me";
+const INSECURE_DEFAULT_JWT_SECRET = "campusa-dev-secret-change-me";
 if (process.env.NODE_ENV === "production") {
   const secret = process.env.JWT_SECRET;
   if (!secret || !secret.trim() || secret === INSECURE_DEFAULT_JWT_SECRET) {
@@ -218,11 +218,11 @@ app.get("/api/health", async (_req, res) => {
 // studentAuthRouter was swallowing their requests with "Sign in
 // required.") Public routers first, then every requireStaff-gated
 // one, then every requireStudent-gated one.
-// Online demo only (VARSITOR_DEMO_MODE=yes and friends, see routes/demoReset.js): VideoScript's reset address.
+// Online demo only (CAMPUSA_DEMO_MODE=yes and friends, see routes/demoReset.js): VideoScript's reset address.
 // On the live server these variables are not set, so the address does not exist.
 if (demoResetEnabled()) {
   app.use("/api", demoResetRouter);
-  console.log("DEMO MODE: VideoScript reset address is on (/api/demo/videoscript-reset). Never set VARSITOR_DEMO_MODE on the live server.");
+  console.log("DEMO MODE: VideoScript reset address is on (/api/demo/videoscript-reset). Never set CAMPUSA_DEMO_MODE on the live server.");
 }
 app.use("/api", periodLockGuard); // a closed academic period is read-only for staff writes (lib/periodLock.js)
 app.use("/api", sessionAccessGuard); // exam calls must carry the session token issued at join (lib/sessionAccess.js); everything else passes straight through
@@ -497,5 +497,5 @@ attachSignaling(server); // WebRTC signaling relay, mounted at /ws on the same p
 
 server.listen(PORT, () => {
   startNightlyAutoRoster(); // automatic rosters: nightly sync for programmes that switched it on
-  console.log(`Varsitor server listening on http://localhost:${PORT} (HTTP + /ws signaling)`);
+  console.log(`Campusa server listening on http://localhost:${PORT} (HTTP + /ws signaling)`);
 });

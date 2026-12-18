@@ -41,7 +41,7 @@ export default function Help({ mode }) {
       <header className="dash-header">
         <Brand size={20} />
         <div className="dash-header-mid">
-          <span className="dash-institution">{staff?.institutionName || student?.institutionName || "Varsitor"}</span>
+          <span className="dash-institution">{staff?.institutionName || student?.institutionName || "Campusa"}</span>
         </div>
         {mode === "staff" && <StaffNav />}
         {mode === "student" && <StudentNav />}

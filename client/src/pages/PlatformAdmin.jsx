@@ -389,7 +389,7 @@ export default function PlatformAdmin() {
         <Brand size={22} />
         <div className="dash-header-mid">
           <span className="dash-institution">Platform admin</span>
-          <span className="dash-exam-name mono">Varsitor platform</span>
+          <span className="dash-exam-name mono">Campusa platform</span>
         </div>
         <div style={{ marginLeft: "auto" }}>
           <NotificationBell />
@@ -593,7 +593,7 @@ export default function PlatformAdmin() {
                 />
                 <label style={{ display: "block", fontSize: 13, color: "var(--muted, #5f6b66)" }}>
                   Country
-                  <input type="text" value="Nigeria" readOnly disabled title="Varsitor is offered only to institutions in Nigeria for now" style={{ marginTop: 4 }} />
+                  <input type="text" value="Nigeria" readOnly disabled title="Campusa is offered only to institutions in Nigeria for now" style={{ marginTop: 4 }} />
                   <span style={{ display: "block", fontSize: 12, marginTop: 2 }}>Only Nigeria for now.</span>
                 </label>
                 <input

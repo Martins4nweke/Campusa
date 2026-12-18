@@ -92,7 +92,7 @@ export default function PlatformTutorials() {
       <p className="dash-sub">
         Add a how-to video and choose who sees it. Upload a file (MP4 or WebM, up to 200 MB) or paste a YouTube or Vimeo link.
         Each person sees only the videos for their role. "Public" videos also show before sign-in, on the help and apply pages (for applicants).
-        "Show on the home page" puts a video on Varsitor's front page, for universities considering Varsitor.
+        "Show on the home page" puts a video on Campusa's front page, for universities considering Campusa.
       </p>
       {error && <div className="error-box">{error}</div>}
 

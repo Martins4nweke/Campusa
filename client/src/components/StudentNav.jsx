@@ -13,7 +13,7 @@ import { BUILD, builtLabel } from "../lib/appVersion";
 // Communication (Meetings, Messages with the unread count) and My account (Account security, Subscription, Tutorials).
 // Ossevia always shows; the lab page itself decides who gets in (pilot students, or everyone once opened), as for
 // lecturers. Placed in the header of each student page; on a phone it is a drawer that closes after a tap.
-const HIDDEN_KEY = "varsitor_student_sidebar_hidden";
+const HIDDEN_KEY = "campusa_student_sidebar_hidden";
 const isNarrow = () => typeof window !== "undefined" && window.innerWidth <= 900;
 function initialVisible() {
   if (isNarrow()) return false;
@@ -56,7 +56,7 @@ export default function StudentNav() {
   const onAccountPage = /^\/student\/(security|subscription|tools|help)/.test(loc.pathname);
   const [accountOpen, setAccountOpen] = useState(() => {
     try {
-      return sessionStorage.getItem("varsitor_student_nav_account") === "1";
+      return sessionStorage.getItem("campusa_student_nav_account") === "1";
     } catch {
       return false;
     }
@@ -98,7 +98,7 @@ export default function StudentNav() {
     const next = !accountShown;
     setAccountOpen(next);
     try {
-      sessionStorage.setItem("varsitor_student_nav_account", next ? "1" : "0");
+      sessionStorage.setItem("campusa_student_nav_account", next ? "1" : "0");
     } catch {
       /* not remembered */
     }

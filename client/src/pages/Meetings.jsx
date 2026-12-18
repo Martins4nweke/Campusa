@@ -184,7 +184,7 @@ export default function Meetings() {
           </div>
           <div className="mtgc-chips" role="group" aria-label="Options">
             {[
-              ["guests", guests, setGuests, "Guests with link", "People who are not on Varsitor yet can join by typing a name and e-mail. No e-mail is sent to them."],
+              ["guests", guests, setGuests, "Guests with link", "People who are not on Campusa yet can join by typing a name and e-mail. No e-mail is sent to them."],
               ["instOnly", instOnly, setInstOnly, "My institution only", "Staff signed in from other institutions are refused."],
               ["approval", approval, setApproval, "Admit one by one", `Guests${instOnly ? "" : " and staff from other institutions"} wait until you let them in.`],
             ].map(([k, on, set, label, help]) => (
@@ -199,7 +199,7 @@ export default function Meetings() {
           </p>
           {showHelp && (
             <ul className="mtgc-help">
-              <li><strong>Guests with link:</strong> people not on Varsitor can join with a name and e-mail (no e-mail is sent).</li>
+              <li><strong>Guests with link:</strong> people not on Campusa can join with a name and e-mail (no e-mail is sent).</li>
               <li><strong>My institution only:</strong> staff of other institutions are refused.</li>
               <li><strong>Admit one by one:</strong> guests{instOnly ? "" : " and staff from other institutions"} wait until you let them in.</li>
             </ul>

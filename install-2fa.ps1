@@ -1,4 +1,4 @@
-# Varsitor - two-step sign-in for staff (2026-10-06)
+# Campusa - two-step sign-in for staff (2026-10-06)
 # Adds authenticator-app codes + recovery codes, a Security page (/staff/security), and the second step at sign-in.
 $ErrorActionPreference = "Stop"
 $root = "C:\Users\USER\Projects\invigil-app"

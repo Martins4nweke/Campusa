@@ -1,4 +1,4 @@
--- Varsitor — core schema (Postgres)
+-- Campusa — core schema (Postgres)
 -- Institution-scoped, cohort-aware, retention-enforced. Columns tagged
 -- NEXT are structural groundwork for a feature this build's server
 -- exposes no endpoint for yet (staff auth/dashboard) — see README.
@@ -1909,7 +1909,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_students_reset_token ON students(reset_tok
 
 -- =====================================================================
 -- Raw-score manual entry + bulk upload, HOD/Dean batch declaration
--- (see varsitor-pending-corrections.md "C. Results entry, bulk upload &
+-- (see campusa-pending-corrections.md "C. Results entry, bulk upload &
 -- role-based results UI", decided 2026-09-29 with Uchay). Two additions:
 --
 -- 1. Raw-score entry mode — an alternative to the exam/question
@@ -2021,7 +2021,7 @@ ALTER TABLE courses ADD COLUMN IF NOT EXISTS dean_decided_at TIMESTAMPTZ;
 ALTER TABLE transcript_requests ADD COLUMN IF NOT EXISTS receipt_key TEXT;
 
 -- =====================================================================
--- Official transcript (see varsitor-pending-corrections.md "B. Transcript
+-- Official transcript (see campusa-pending-corrections.md "B. Transcript
 -- model — split into two distinct things", fully decided 2026-09-28/29,
 -- built 2026-09-29). Distinct from transcript_requests above (which is
 -- the existing self-download "Student transcript") — this is the
@@ -2766,7 +2766,7 @@ INSERT INTO subject_exam_parts (offering_id, position, name, mode, max_score, we
   WHERE NOT EXISTS (SELECT 1 FROM subject_exam_parts p WHERE p.offering_id = o.id AND p.component = 'cat');
 
 -- A department can decide, once, how its CATs and main exams are normally delivered
--- (for example: everything offline, with Varsitor only computing and carrying the results).
+-- (for example: everything offline, with Campusa only computing and carrying the results).
 -- New subject offerings of that department start with these choices.
 CREATE TABLE IF NOT EXISTS department_assessment_defaults (
   department_id  UUID PRIMARY KEY REFERENCES departments(id) ON DELETE CASCADE,
@@ -2868,7 +2868,7 @@ ALTER TABLE programmes ADD COLUMN IF NOT EXISTS no_entrance_test BOOLEAN NOT NUL
 -- Kraist PDF Editor browser extension: approved by a platform admin per institution (routes/pdfstudio.js)
 ALTER TABLE institutions ADD COLUMN IF NOT EXISTS pdf_studio_enabled BOOLEAN NOT NULL DEFAULT FALSE;
 
--- Kraist PDF Editor access for people and institutions outside Varsitor (routes/pdfstudio.js)
+-- Kraist PDF Editor access for people and institutions outside Campusa (routes/pdfstudio.js)
 CREATE TABLE IF NOT EXISTS pdf_studio_accounts (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   email TEXT NOT NULL,

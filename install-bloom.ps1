@@ -1,4 +1,4 @@
-# Varsitor - Bloom's taxonomy mix for AI questions, plus AI wording 2026-10-05
+# Campusa - Bloom's taxonomy mix for AI questions, plus AI wording 2026-10-05
 # Files: see the path table Claude sent with this installer.
 $ErrorActionPreference = "Stop"
 $root = "C:\Users\USER\Projects\invigil-app"

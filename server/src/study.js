@@ -1,6 +1,6 @@
 // Ossevia Study server: a SEPARATE small Express app (its own Render service, same repo, same database).
 // It carries only what Study needs: Study accounts, the subscription routes, and the Paystack webhook,
-// so a busy day of students studying cannot slow a live Varsitor lecture (and the reverse).
+// so a busy day of students studying cannot slow a live Campusa lecture (and the reverse).
 //
 // Render: start command `node src/study.js`.
 // Env: DATABASE_URL (same database), JWT_SECRET (its own random value), CORS_ORIGIN (the Study Vercel address),
@@ -27,7 +27,7 @@ import { pool } from "./db/pool.js";
 
 dotenv.config();
 
-if (process.env.NODE_ENV === "production" && (!process.env.JWT_SECRET || process.env.JWT_SECRET === "varsitor-dev-secret-change-me")) {
+if (process.env.NODE_ENV === "production" && (!process.env.JWT_SECRET || process.env.JWT_SECRET === "campusa-dev-secret-change-me")) {
   console.error("Set a real, random JWT_SECRET on the Study service before deploying.");
   process.exit(1);
 }

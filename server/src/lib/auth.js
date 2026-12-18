@@ -3,7 +3,7 @@ import { pool } from "../db/pool.js";
 import { BILLING_LOCKED_MESSAGE, isInstitutionLocked } from "./billing.js";
 import { sessionRevoked, studentSessionRevoked } from "./sessions.js";
 
-const SECRET = process.env.JWT_SECRET || "varsitor-dev-secret-change-me";
+const SECRET = process.env.JWT_SECRET || "campusa-dev-secret-change-me";
 const EXPIRY = "8h"; // an invigilation shift, roughly — re-login after, not "forever"
 
 export function signStaffToken(staff) {

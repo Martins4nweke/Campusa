@@ -326,7 +326,7 @@
 }
 
 /* Sign-in backdrop (2026-10-06): faint Africa, a few five-point stars and a
-   slim top bar in the Varsitor green (#1E342D). Decorative only. */
+   slim top bar in the Campusa green (#1E342D). Decorative only. */
 .onboard-shell.login-shell { position: relative; overflow: hidden; }
 .login-shell > :not(.lb-wrap) { position: relative; z-index: 1; }
 .lb-wrap { position: absolute; inset: 0; z-index: 0; pointer-events: none; }

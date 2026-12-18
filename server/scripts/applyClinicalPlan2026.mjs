@@ -33,7 +33,7 @@ try {
   const cids = [...new Set(items.map((x) => x.it.courseId).filter(Boolean))];
   const outs = new Map((await pool.query("SELECT course_id, weeks FROM tt_outlines WHERE course_id = ANY($1)", [cids])).rows.map((r) => [r.course_id, Array.isArray(r.weeks) ? r.weeks : []]));
   const need = [...new Set([...Object.keys(PLAN.main), ...Object.keys(PLAN.second), ...PLAN.weeks.flatMap((c) => [c.from, c.to])])];
-  for (const n of need) if (!idByName.has(n)) problems.push(`no lecturer named "${n}" in Varsitor`);
+  for (const n of need) if (!idByName.has(n)) problems.push(`no lecturer named "${n}" in Campusa`);
   // ---- 1. clinical days
   console.log("1. Clinical days");
   for (const n of Object.keys(PLAN.main)) console.log(`   ${n.padEnd(34)} ${NAMES[PLAN.main[n]].padEnd(10)} second: ${PLAN.second[n] ? NAMES[PLAN.second[n]] : "-"}`);
@@ -91,10 +91,10 @@ try {
     console.log("\nNOTHING WILL BE CHANGED. These did not match the plan:");
     for (const p of problems.slice(0, 60)) console.log("  - " + p);
     if (problems.length > 60) console.log(`  ... and ${problems.length - 60} more`);
-    console.log("Send me this report and I will adjust the plan to what is in Varsitor now.");
+    console.log("Send me this report and I will adjust the plan to what is in Campusa now.");
   } else if (!APPLY) {
     console.log("\nEverything matches. Run again with --apply to make the changes.");
-    console.log("Afterwards: in Varsitor open Timetable, press Save (do NOT press Place automatically), then Update the department's lectures.");
+    console.log("Afterwards: in Campusa open Timetable, press Save (do NOT press Place automatically), then Update the department's lectures.");
   } else {
     const c = await pool.connect();
     try {
@@ -110,7 +110,7 @@ try {
         await c.query("UPDATE tt_outlines SET weeks = $2, updated_at = now() WHERE course_id = $1", [cid, JSON.stringify(next.get(cid))]);
       }
       await c.query("COMMIT");
-      console.log("\nDone. Hard-refresh Varsitor (Ctrl+Shift+R). Do not press Place automatically: open Timetable, Save, then Update the department's lectures.");
+      console.log("\nDone. Hard-refresh Campusa (Ctrl+Shift+R). Do not press Place automatically: open Timetable, Save, then Update the department's lectures.");
     } catch (e) { await c.query("ROLLBACK"); throw e; } finally { c.release(); }
   }
 } catch (e) { console.error(e.message); process.exitCode = 1; } finally { await pool.end(); }

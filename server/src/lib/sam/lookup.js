@@ -8,7 +8,7 @@ import { pool } from "../../db/pool.js";
 import { norm } from "./parse.js";
 
 const EMAIL = () => process.env.SAM_EMAIL || "info@divinetech.africa";
-const UA = () => `Varsitor-Sam/1.0 (https://varsitor.divinetech.africa; mailto:${EMAIL()})`;
+const UA = () => `Campusa-Sam/1.0 (https://campusa.divinetech.africa; mailto:${EMAIL()})`;
 let doFetch = (url, opts) => fetch(url, opts);
 export const __test = { setFetch: (f) => (doFetch = f), noCache: false };
 
@@ -52,7 +52,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let ncbiChain = Promise.resolve();
 function ncbi(url) {
   const gap = process.env.NCBI_API_KEY ? 110 : 360;
-  const run = ncbiChain.then(() => getJson(`${url}&tool=varsitor-sam&email=${encodeURIComponent(EMAIL())}${process.env.NCBI_API_KEY ? `&api_key=${process.env.NCBI_API_KEY}` : ""}`));
+  const run = ncbiChain.then(() => getJson(`${url}&tool=campusa-sam&email=${encodeURIComponent(EMAIL())}${process.env.NCBI_API_KEY ? `&api_key=${process.env.NCBI_API_KEY}` : ""}`));
   ncbiChain = run.catch(() => {}).then(() => sleep(gap));
   return run;
 }

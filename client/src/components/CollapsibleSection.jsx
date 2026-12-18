@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
-// Shared collapsible card section (see varsitor-pending-corrections.md
+// Shared collapsible card section (see campusa-pending-corrections.md
 // "T1. Styling pass" — "use hide, view before full table"). Every list/
 // table section on a role dashboard (Registrar, HOD, Dean, Accounts)
 // opens collapsed behind a "View"/"Hide" toggle next to its heading,

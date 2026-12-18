@@ -656,7 +656,7 @@ function Forest({ res, labels, svgRef }) {
         </>
       )}
       <text x={W - 10} y={H - 6} textAnchor="end" fontSize="10" fill="#888">
-        Drawn by Jesse (Varsitor)
+        Drawn by Jesse (Campusa)
       </text>
     </svg>
   );
@@ -869,7 +869,7 @@ function MethodsText({ res }) {
   if (sens.length) parts.push(`A sensitivity analysis excluded ${sens.join(", ")}.`);
   if (res.withoutConverted && !ex.converted) parts.push(`Because some studies reported a different ratio measure that was converted to the ${o.measure}, a sensitivity analysis restricted to studies reporting the ${o.measure} directly was performed.`);
   if (res.egger) parts.push(`Small-study effects were assessed with funnel plots${P.k >= 10 ? " and Egger's regression test" : " (Egger's test was not interpreted, as fewer than 10 studies were available)"}.`);
-  parts.push(`Analyses were conducted in Jesse ${res.jesseVersion || ""} (Varsitor)`.replace("  ", " ") + `, whose results agree with the metafor package for R (Viechtbauer 2010; validation at ${window.location.origin}/jesse/validation); an R script reproducing each analysis with metafor is provided [in the supplementary material].`);
+  parts.push(`Analyses were conducted in Jesse ${res.jesseVersion || ""} (Campusa)`.replace("  ", " ") + `, whose results agree with the metafor package for R (Viechtbauer 2010; validation at ${window.location.origin}/jesse/validation); an R script reproducing each analysis with metafor is provided [in the supplementary material].`);
   const text = parts.join(" ");
   return (
     <section className="thx-card">

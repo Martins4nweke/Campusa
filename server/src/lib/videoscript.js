@@ -1,7 +1,7 @@
 // Welcome videos made by VideoScript for a new institution (Platform admin -> Welcome videos).
 //
-// Varsitor (the live site) only SENDS an order to VideoScript: which tutorials, the institution's names, its logo
-// and the languages. VideoScript films the tutorials on its own DEMO copy of Varsitor, never on this site, so
+// Campusa (the live site) only SENDS an order to VideoScript: which tutorials, the institution's names, its logo
+// and the languages. VideoScript films the tutorials on its own DEMO copy of Campusa, never on this site, so
 // nothing here touches the institution's real data. The only thing this adds to the database is the small
 // institution_welcome_videos table below, which remembers each order and its links.
 //
@@ -25,8 +25,8 @@
 //   VIDEOSCRIPT_TEMPLATE_NAME    the demo institution's full name in those tutorials
 //                                (default: David Umahi Federal University of Health Sciences)
 //   VIDEOSCRIPT_TEMPLATE_SHORT   its short name (default: DUFUHS)
-//   VARSITOR_API_PUBLIC_URL      this server's public address, for the "video ready" message
-//                                (e.g. https://varsitor-api.onrender.com). Optional: without it, the panel
+//   CAMPUSA_API_PUBLIC_URL      this server's public address, for the "video ready" message
+//                                (e.g. https://campusa-api.onrender.com). Optional: without it, the panel
 //                                checks progress itself when opened.
 //   VIDEOSCRIPT_AUTO             "on" to order the videos automatically when a platform admin adds an institution
 import crypto from "crypto";
@@ -44,7 +44,7 @@ export function videoscriptConfig() {
     videos,
     templateName: (process.env.VIDEOSCRIPT_TEMPLATE_NAME || "David Umahi Federal University of Health Sciences").trim(),
     templateShort: (process.env.VIDEOSCRIPT_TEMPLATE_SHORT || "DUFUHS").trim(),
-    publicUrl: (process.env.VARSITOR_API_PUBLIC_URL || "").trim().replace(/\/+$/, ""),
+    publicUrl: (process.env.CAMPUSA_API_PUBLIC_URL || "").trim().replace(/\/+$/, ""),
     configured: !!(url && key && videos.length),
   };
 }

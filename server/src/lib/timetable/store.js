@@ -1,7 +1,7 @@
 // Timetable (2026-11-25): tables, created the first time the feature is used (no migration step).
 //  tt_timetables  a department's timetable for a session and term: settings, the courses on it (items, with their
 //                 weekly slots), draft or added to the department (published)
-//  tt_outlines    a course's outline: weekly topics and the lecturer for each week (made in Varsitor or uploaded)
+//  tt_outlines    a course's outline: weekly topics and the lecturer for each week (made in Campusa or uploaded)
 //  tt_lectures    the Classroom lectures a published timetable created, so publishing again updates them instead of
 //                 adding duplicates (only lectures that haven't started are ever changed or removed)
 //  tt_reminders   the course reminders the timetable created for its lectures (topped up a week ahead)

@@ -18,7 +18,7 @@ const canShareScreen = hasCamera && !!navigator.mediaDevices.getDisplayMedia;
 const cameraOnly = hasCamera && !canShareScreen;
 const browserOk = hasCamera;
 
-const CAMERA_KEY_PREFIX = "varsitor:camera:";
+const CAMERA_KEY_PREFIX = "campusa:camera:";
 const FACE_SEEN_MS = 3000; // a face must be in view this long before Continue unlocks
 const FACE_LOAD_TIMEOUT_MS = 20000; // the face tool downloads on first use; give up after this
 const FACE_HINT_AFTER_MS = 12000; // then tell the student what to fix
@@ -46,7 +46,7 @@ export default function DeviceCheck() {
   // capture card) rather than their laptop's built-in camera. The
   // browser exposes every one of those as an ordinary videoinput
   // device once permission is granted — this just lets the student
-  // pick which one Varsitor actually uses, instead of silently
+  // pick which one Campusa actually uses, instead of silently
   // defaulting to whichever the browser picks first.
   const [cameras, setCameras] = useState([]); // [{ deviceId, label }]
   const [selectedCameraId, setSelectedCameraId] = useState(
@@ -249,7 +249,7 @@ export default function DeviceCheck() {
         <span className="eyebrow">Step 1 of 3</span>
         <h1 style={{ marginTop: 8 }}>Check your camera & screen</h1>
         <p className="onboard-lede">
-          Varsitor watches your camera and screen for the length of the exam. Nothing is
+          Campusa watches your camera and screen for the length of the exam. Nothing is
           shared with other students — only your staff.
         </p>
 

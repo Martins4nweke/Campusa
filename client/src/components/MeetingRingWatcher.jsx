@@ -6,7 +6,7 @@ import { meetingsApi } from "../lib/meetingsApi.js";
 import { playChime } from "../lib/pushChime.js";
 import { logoSrc } from "../lib/useInstitutionLogo.js";
 
-// Meetings v2 stage A2 (2026-11-15): incoming calls. Runs on every page of Varsitor for a signed-in staff member or
+// Meetings v2 stage A2 (2026-11-15): incoming calls. Runs on every page of Campusa for a signed-in staff member or
 // student. When someone rings them, a call screen with Accept / Decline appears for up to 30 seconds and the phone
 // rings and vibrates; unanswered calls stay as a small "Missed call" note with Join. A page that is in a live lecture,
 // an exam or another meeting tells the server the person is busy, and is never rung (no sound on an exam page).
@@ -102,7 +102,7 @@ export default function MeetingRingWatcher() {
     };
     const sw = typeof navigator !== "undefined" ? navigator.serviceWorker : null;
     const onMsg = (e) => {
-      if (e?.data?.type === "varsitor-push" && e.data.ring) poll();
+      if (e?.data?.type === "campusa-push" && e.data.ring) poll();
     };
     document.addEventListener("visibilitychange", onVis);
     sw?.addEventListener?.("message", onMsg);

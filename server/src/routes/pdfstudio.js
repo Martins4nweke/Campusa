@@ -2,7 +2,7 @@
 // Who can use it:
 //   1. Staff and students of an institution a platform admin has approved (and whose billing is not locked).
 //   2. Anyone else with a Kraist PDF Editor account whose e-mail address (or e-mail domain) a platform admin has granted,
-//      for a set period or without an end date. This is how people and institutions who pay outside Varsitor are covered.
+//      for a set period or without an end date. This is how people and institutions who pay outside Campusa are covered.
 //
 // Routes (all under /api):
 //   POST /pdfstudio/exchange        signed-in staff (normal /auth/login first)         -> Kraist PDF Editor token + access answer
@@ -14,7 +14,7 @@
 //   GET  /pdfstudio/status          token -> the same answer (the extension re-checks every ~12 hours)
 //   PATCH /platform-admin/institutions/:id/pdf-studio   approve / remove an institution
 //   GET/POST/DELETE /platform-admin/pdf-studio...       list people, grant an e-mail or a domain, remove a grant
-// The Kraist PDF Editor token is separate from, and narrower than, a Varsitor login (signed with a key derived from JWT_SECRET):
+// The Kraist PDF Editor token is separate from, and narrower than, a Campusa login (signed with a key derived from JWT_SECRET):
 // it opens ONLY the status endpoint, and it stops working when the person changes their password.
 // PDFs never reach this server.
 import { Router } from "express";
@@ -32,7 +32,7 @@ import { sendMail } from "../lib/mailer.js";
 export const pdfStudioRouter = Router();
 
 const TOKEN_DAYS = 30;
-const SECRET = process.env.JWT_SECRET || "varsitor-dev-secret-change-me";
+const SECRET = process.env.JWT_SECRET || "campusa-dev-secret-change-me";
 const KEY = crypto.createHmac("sha256", SECRET).update("pdfstudio-token-v1").digest();
 const b64 = (b) => Buffer.from(b).toString("base64url");
 const mac = (body) => crypto.createHmac("sha256", KEY).update(body).digest("base64url");
@@ -41,7 +41,7 @@ const passwordPrint = (hash) => crypto.createHash("sha256").update(String(hash |
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const FREE_MAIL = new Set(["gmail.com", "googlemail.com", "yahoo.com", "ymail.com", "outlook.com", "hotmail.com", "live.com", "icloud.com", "me.com", "aol.com", "proton.me", "protonmail.com", "mail.com", "gmx.com", "zoho.com"]);
 
-// kind: s = Varsitor staff, t = Varsitor student, o = outside Kraist PDF Editor account
+// kind: s = Campusa staff, t = Campusa student, o = outside Kraist PDF Editor account
 function signToken(kind, row) {
   const body = b64(JSON.stringify({ k: kind, id: row.id, pw: passwordPrint(row.password_hash), exp: Math.floor(Date.now() / 1000) + TOKEN_DAYS * 86400 }));
   return `${body}.${mac(body)}`;
@@ -174,7 +174,7 @@ async function answer(kind, row) {
   return { token: signToken(kind, row), account: await describe(kind, row) };
 }
 
-// ---------- Varsitor staff and students ----------
+// ---------- Campusa staff and students ----------
 // Trade the staff sign-in the extension just made (password + two-step code, if on) for a long-lived Kraist PDF Editor token.
 pdfStudioRouter.post("/pdfstudio/exchange", requireStaff, ah(async (req, res) => {
   const row = await loadStaff(req.staff.staffId);
@@ -253,8 +253,8 @@ pdfStudioRouter.post(
     if (!EMAIL_RE.test(email)) return res.status(400).json({ error: "Enter a valid email address." });
     const problem = passwordProblem(password, { email, name });
     if (problem) return res.status(400).json({ error: problem });
-    const onVarsitor = await pool.query("SELECT 1 FROM staff WHERE lower(email) = $1 LIMIT 1", [email]);
-    if (onVarsitor.rowCount) return res.status(409).json({ error: "This email already has a Varsitor staff account. Choose \"Varsitor staff\" on the sign-in screen." });
+    const onCampusa = await pool.query("SELECT 1 FROM staff WHERE lower(email) = $1 LIMIT 1", [email]);
+    if (onCampusa.rowCount) return res.status(409).json({ error: "This email already has a Campusa staff account. Choose \"Campusa staff\" on the sign-in screen." });
     const hash = await bcrypt.hash(password, 10);
     const ex = await pool.query("SELECT id, email_verified FROM pdf_studio_accounts WHERE lower(email) = $1", [email]);
     if (ex.rows[0]?.email_verified) return res.status(409).json({ error: "This email already has a Kraist PDF Editor account. Sign in instead, or use Forgot password." });

@@ -282,7 +282,7 @@ departmentDocumentsRouter.get(
 );
 
 // Copy link: records the share and returns an in-app link. The link only opens
-// for someone signed in to Varsitor who may open that folder.
+// for someone signed in to Campusa who may open that folder.
 departmentDocumentsRouter.post(
   "/staff/department-documents/:id/share",
   ah(async (req, res) => {

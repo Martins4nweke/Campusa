@@ -3,8 +3,8 @@
 // the device (per signed-in person) and /app goes back there if it was within 12 hours. A meeting or live lecture is
 // never rejoined by itself: you land on its list page with a Rejoin button.
 const KEEP_MS = 12 * 3600 * 1000;
-const KEY = { staff: "varsitor_last_page_staff", student: "varsitor_last_page_student" };
-const REJOIN_KEY = "varsitor_rejoin";
+const KEY = { staff: "campusa_last_page_staff", student: "campusa_last_page_student" };
+const REJOIN_KEY = "campusa_rejoin";
 
 function read(key) {
   try {
@@ -14,12 +14,12 @@ function read(key) {
   }
 }
 function personId(role) {
-  const u = read(role === "staff" ? "varsitor_staff" : "varsitor_student");
+  const u = read(role === "staff" ? "campusa_staff" : "campusa_student");
   return u?.id || u?.staffId || u?.studentId || null;
 }
 const hasToken = (role) => {
   try {
-    return !!localStorage.getItem(role === "staff" ? "varsitor_staff_token" : "varsitor_student_token");
+    return !!localStorage.getItem(role === "staff" ? "campusa_staff_token" : "campusa_student_token");
   } catch {
     return false;
   }

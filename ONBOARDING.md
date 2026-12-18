@@ -1,7 +1,7 @@
 # Bulk-onboarding a real pilot institution
 
 This is for the situation in section 01 of the Kingsford runbook made real:
-a department has agreed to pilot Varsitor, and instead of clicking through
+a department has agreed to pilot Campusa, and instead of clicking through
 the UI to create everyone by hand (like the Kingsford demo walkthrough),
 you want to hand the institution one template, get their data back, and
 have a script create it all at once.

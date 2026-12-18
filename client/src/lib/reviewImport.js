@@ -306,7 +306,7 @@ export const FORMAT_NAMES = { ris: "RIS", medline: "PubMed / MEDLINE", wos: "Web
 export function parseReferences(name, text) {
   const t = String(text || "").replace(/^﻿/, "");
   const f = detectFormat(name, t);
-  if (!f) throw new Error("This file isn't in a format Varsitor can read. Export from the database as RIS, PubMed (MEDLINE/.nbib), BibTeX or CSV.");
+  if (!f) throw new Error("This file isn't in a format Campusa can read. Export from the database as RIS, PubMed (MEDLINE/.nbib), BibTeX or CSV.");
   const records = { ris: parseRis, medline: parseMedline, wos: parseWos, enw: parseEnw, bibtex: parseBibtex, csv: parseCsv }[f](t);
   return { format: f, records };
 }

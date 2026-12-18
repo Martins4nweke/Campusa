@@ -33,7 +33,7 @@ export default function VerifyCertificate() {
       <div className="thv-box">
         <Brand size={20} />
         <h1>Check a certificate</h1>
-        <p className="thx-small">Enter the code printed on a Varsitor certificate, for example TC-8K4M-2QX7 (thesis) or MC-8K4M-2QX7 (manuscript).</p>
+        <p className="thx-small">Enter the code printed on a Campusa certificate, for example TC-8K4M-2QX7 (thesis) or MC-8K4M-2QX7 (manuscript).</p>
         <form
           className="thv-form"
           onSubmit={(e) => {
@@ -76,7 +76,7 @@ export default function VerifyCertificate() {
             </dl>
             <p className="thx-small">
               {res.kind === "manuscript"
-                ? "Issued by Varsitor, not by the journal. It confirms that the manuscript met the journal's author guidelines as read on that date, not acceptance or quality."
+                ? "Issued by Campusa, not by the journal. It confirms that the manuscript met the journal's author guidelines as read on that date, not acceptance or quality."
                 : `The certificate confirms that the ${res.work} met the department's format rules and that the final file was confirmed by the department. It says nothing about the content or the grade.`}
             </p>
           </>

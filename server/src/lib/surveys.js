@@ -129,8 +129,8 @@ export function cleanAnswers(questions, raw) {
 }
 
 export const STARTER_QUESTIONS = [
-  { type: "rating", prompt: "Overall, how satisfied are you with Varsitor?", required: true },
-  { type: "rating", prompt: "How easy is Varsitor to use?" },
+  { type: "rating", prompt: "Overall, how satisfied are you with Campusa?", required: true },
+  { type: "rating", prompt: "How easy is Campusa to use?" },
   { type: "rating", prompt: "How fast and reliable does it feel?" },
   { type: "choice", prompt: "Which part do you use most?", options: ["Exams and quizzes", "Chat and messages", "Results and grading", "Courses and lectures", "Admission", "Other"] },
   { type: "rating", prompt: "How helpful are the notifications and alerts?" },

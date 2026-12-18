@@ -1,6 +1,6 @@
 // Meetings v2, stage A2 (2026-11-15): ringing (Accept / Decline / missed / busy / Ring again), invite reminders,
 // quiet hours for student-to-staff calls, and the field-test log (platform admin only). Rules: lib/meetingRings.js.
-// Mounted early in index.js (two routes here are reached without a Varsitor sign-in: the Decline button on a phone
+// Mounted early in index.js (two routes here are reached without a Campusa sign-in: the Decline button on a phone
 // notification, and the test log, which a meeting's own room key proves).
 import express, { Router } from "express";
 import { TokenVerifier } from "livekit-server-sdk";
@@ -22,7 +22,7 @@ const isHost = (m, me) => m && (m.host_kind || "staff") === me.kind && String(m.
 for (const who of ["staff", "student"]) {
   const auth = who === "staff" ? requireStaff : requireStudent;
 
-  // Asked every few seconds by an open Varsitor page (and at once when a call notification arrives).
+  // Asked every few seconds by an open Campusa page (and at once when a call notification arrives).
   // busy=1: this page is in a lecture, an exam or a meeting, so the person is not rung.
   meetingsA2Router.get(`/${who}/meeting-rings`, auth, ah(async (req, res) => {
     await ensureMeetingTables();

@@ -19,10 +19,10 @@ export async function guidePdf(journal) {
   doc.setTitle(`${journal.name} – author guide summary`);
   const w = await new Writer().init(doc);
   await w.header({
-    institution: "Varsitor · Author guide summary",
+    institution: "Campusa · Author guide summary",
     department: [journal.publisher, journal.issn && `ISSN ${journal.issn}`].filter(Boolean).join(" · "),
     title: journal.name,
-    sub: `Summarised from the journal's guidelines${r.sourceUrl ? ` (${r.sourceUrl})` : ""}, read ${date(journal.read_at || new Date())}. A summary by Varsitor, not by the journal: check the journal's page before submitting.`,
+    sub: `Summarised from the journal's guidelines${r.sourceUrl ? ` (${r.sourceUrl})` : ""}, read ${date(journal.read_at || new Date())}. A summary by Campusa, not by the journal: check the journal's page before submitting.`,
   });
   if (r.scope) {
     w.heading("Aims and scope", 12);
@@ -88,7 +88,7 @@ export async function guidePdf(journal) {
     w.heading("Before you submit", 12);
     for (const t of r.checklist) w.bullet(t, { mark: "[ ]" });
   }
-  w.footer(`${journal.name} · author guide summary by Varsitor (not the journal) · read ${date(journal.read_at || new Date())}`);
+  w.footer(`${journal.name} · author guide summary by Campusa (not the journal) · read ${date(journal.read_at || new Date())}`);
   return Buffer.from(await doc.save());
 }
 
@@ -97,7 +97,7 @@ export async function manuscriptReportPdf({ report, journal, owner, fileName }) 
   const doc = await PDFDocument.create();
   doc.setTitle(`Manuscript check: ${fileName}`);
   const w = await new Writer().init(doc);
-  await w.header({ institution: "Varsitor · Manuscript check", department: `${journal.name} · ${report.articleType}`, title: report.stats.title || fileName, sub: `${owner} · ${fileName} · checked ${date(report.checkedAt)}` });
+  await w.header({ institution: "Campusa · Manuscript check", department: `${journal.name} · ${report.articleType}`, title: report.stats.title || fileName, sub: `${owner} · ${fileName} · checked ${date(report.checkedAt)}` });
   w.text(`Ready for submission: ${report.score}%`, { size: 15, font: w.bold, gap: 2 });
   w.text(`${report.counts.must} must fix · ${report.counts.format} auto-fixable · ${report.counts.advice} advice · abstract ${report.stats.abstractWords} words · main text about ${report.stats.mainWords.toLocaleString("en")} words · ${report.stats.tables} tables · ${report.stats.figures} figures · ${report.stats.references} references`, { size: 9.5, color: GREY, gap: 6 });
   for (const g of report.groups) {
@@ -111,7 +111,7 @@ export async function manuscriptReportPdf({ report, journal, owner, fileName }) 
     }
     if (g.passed.length) w.text("Passed: " + g.passed.join(" · "), { size: 8.5, color: GREY, gap: 4 });
   }
-  w.footer(`Varsitor manuscript check · ${journal.name} · ${fileName}`);
+  w.footer(`Campusa manuscript check · ${journal.name} · ${fileName}`);
   return Buffer.from(await doc.save());
 }
 
@@ -142,7 +142,7 @@ export async function manuscriptCertificatePdf({ journal, title, owner, articleT
     return y;
   };
   let y = H - 100;
-  y = center("Varsitor", y, bold, 13);
+  y = center("Campusa", y, bold, 13);
   y -= 30;
   y = center("Pre-submission check certificate", y, serifB, 24);
   y -= 16;
@@ -176,6 +176,6 @@ export async function manuscriptCertificatePdf({ journal, title, owner, articleT
     page.drawText(safe(t), { x: qx + size + 16, y: ty, size: 10, font: /^(and|http)/.test(t) ? bold : font, color: INK });
     ty -= 15;
   }
-  page.drawText(safe("Issued by Varsitor, not by the journal. It confirms format and completeness against the guidelines as read on that date, not acceptance or quality."), { x: 50, y: 52, size: 8, font, color: GREY });
+  page.drawText(safe("Issued by Campusa, not by the journal. It confirms format and completeness against the guidelines as read on that date, not acceptance or quality."), { x: 50, y: 52, size: 8, font, color: GREY });
   return Buffer.from(await doc.save());
 }

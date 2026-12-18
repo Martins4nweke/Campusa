@@ -52,9 +52,9 @@ try {
   }
   if (problem) console.log("\nSome names did not match exactly one lecturer, so nothing will be changed. Send me this report.");
   else if (!plan.length) console.log("\nNothing to change.");
-  else if (!APPLY) console.log("\nRun again with --apply to save these days. Then in Varsitor press Place automatically on every level, Save, and Update the department's lectures.");
+  else if (!APPLY) console.log("\nRun again with --apply to save these days. Then in Campusa press Place automatically on every level, Save, and Update the department's lectures.");
   else {
     for (const p of plan) await pool.query("UPDATE tt_timetables SET settings = $2, updated_at = now() WHERE id = $1", [p.t.id, JSON.stringify({ ...(p.t.settings || {}), preferredDays: p.next })]);
-    console.log("\nDone. Hard-refresh Varsitor (Ctrl+Shift+R).");
+    console.log("\nDone. Hard-refresh Campusa (Ctrl+Shift+R).");
   }
 } catch (e) { console.error(e.message); process.exitCode = 1; } finally { await pool.end(); }

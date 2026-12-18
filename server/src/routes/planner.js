@@ -1,6 +1,6 @@
 // Study planner (2026-11-23), under Tools for staff and students. The design and sample-size work happens in the
 // browser (fixed rules and formulas, no AI); the server only turns the plan into a PDF or Word file with the person's name and
-// institution, so it looks the same as Varsitor's other documents.
+// institution, so it looks the same as Campusa's other documents.
 import { Router } from "express";
 import { PDFDocument, rgb } from "pdf-lib";
 import JSZip from "jszip";
@@ -38,7 +38,7 @@ async function planPdf(body, person) {
     institution: person.institution,
     department: `Study planner · ${person.full_name}`,
     title: str(body.title, 200) || "Study plan",
-    sub: `${str(body.subtitle, 600)}${body.subtitle ? " " : ""}Made with Varsitor on ${new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}. Check every value and fill in the [brackets] before using the text.`,
+    sub: `${str(body.subtitle, 600)}${body.subtitle ? " " : ""}Made with Campusa on ${new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}. Check every value and fill in the [brackets] before using the text.`,
   });
   for (const s of sections) {
     if (s.heading) w.heading(str(s.heading, 200), s.level === 2 ? 11 : 12.5);
@@ -104,7 +104,7 @@ async function planDocx(body, person) {
   const raw = (x, n = 4000) => String(x ?? "").slice(0, n);
   let x = para(run(person.institution, { b: true, sz: 22 }), { after: 0 }) + para(run(`Study planner · ${person.full_name}`, { sz: 20, color: "666666" }));
   x += para(run(raw(body.title, 200) || "Study plan"), { style: "Title" });
-  x += para(run(`${raw(body.subtitle, 600)} Made with Varsitor on ${new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}. Check every value and fill in the [brackets] before using the text.`, { i: true, sz: 19, color: "666666" }));
+  x += para(run(`${raw(body.subtitle, 600)} Made with Campusa on ${new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}. Check every value and fill in the [brackets] before using the text.`, { i: true, sz: 19, color: "666666" }));
   for (const s of sections) {
     if (s.heading) x += para(run(raw(s.heading, 200)), { style: s.level === 2 ? "Heading2" : "Heading1" });
     if (s.label) x += para(run(raw(s.label, 300), { b: true }), { after: 40 });

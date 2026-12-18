@@ -1,4 +1,4 @@
-VARSITOR — EMAIL + PUBLIC DEMO CORRECTION
+CAMPUSA — EMAIL + PUBLIC DEMO CORRECTION
 
 Replacement source files:
 - server/src/lib/mailer.js

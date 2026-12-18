@@ -120,7 +120,7 @@ INSERT INTO subject_exam_parts (offering_id, position, name, mode, max_score, we
   WHERE NOT EXISTS (SELECT 1 FROM subject_exam_parts p WHERE p.offering_id = o.id AND p.component = 'cat');
 
 -- A department can decide, once, how its CATs and main exams are normally delivered
--- (for example: everything offline, with Varsitor only computing and carrying the results).
+-- (for example: everything offline, with Campusa only computing and carrying the results).
 -- New subject offerings of that department start with these choices.
 CREATE TABLE IF NOT EXISTS department_assessment_defaults (
   department_id  UUID PRIMARY KEY REFERENCES departments(id) ON DELETE CASCADE,

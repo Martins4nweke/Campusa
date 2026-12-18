@@ -1,4 +1,4 @@
-# Varsitor pre-commit check (updated 2026-10-04).
+# Campusa pre-commit check (updated 2026-10-04).
 # Run from the project folder before every commit:
 #   cd C:\Users\USER\Projects\invigil-app
 #   powershell -ExecutionPolicy Bypass -File .\pre-commit-check.ps1

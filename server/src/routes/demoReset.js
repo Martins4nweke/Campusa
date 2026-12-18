@@ -13,10 +13,10 @@
 // with the copy's names in VIDEOSCRIPT_NAMES, as VideoScript sends them: { "names": [{ "from": "DUFUHS", "to": "UNILAG" }] }
 //
 // SAFETY - this deletes and recreates demo data, so it exists only on a server set up as the demo:
-//   - the route is mounted only when VARSITOR_DEMO_MODE=yes AND VARSITOR_DEMO_DB=yes AND VIDEOSCRIPT_RESET_KEY is a
+//   - the route is mounted only when CAMPUSA_DEMO_MODE=yes AND CAMPUSA_DEMO_DB=yes AND VIDEOSCRIPT_RESET_KEY is a
 //     long secret. The live server has none of these, so there this address does not exist (404);
 //   - every call must carry that secret in the X-VideoScript-Key header (compared in constant time);
-//   - each script also refuses on its own unless DATABASE_URL is on this computer or VARSITOR_DEMO_DB=yes;
+//   - each script also refuses on its own unless DATABASE_URL is on this computer or CAMPUSA_DEMO_DB=yes;
 //   - one reset at a time; a reset that runs over 5 minutes is stopped.
 import { Router } from "express";
 import { spawn } from "child_process";
@@ -30,8 +30,8 @@ const TIMEOUT_MS = 5 * 60_000;
 
 export function demoResetEnabled() {
   return (
-    process.env.VARSITOR_DEMO_MODE === "yes" &&
-    process.env.VARSITOR_DEMO_DB === "yes" &&
+    process.env.CAMPUSA_DEMO_MODE === "yes" &&
+    process.env.CAMPUSA_DEMO_DB === "yes" &&
     String(process.env.VIDEOSCRIPT_RESET_KEY || "").length >= 24
   );
 }

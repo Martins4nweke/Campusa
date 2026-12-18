@@ -66,7 +66,7 @@ function DepartmentCard({ dept, onChange }) {
       <div className="deptb-row">
         <input type="email" placeholder="Add a person by e-mail (any address)" value={email} onChange={(e) => setEmail(e.target.value)} />
         <input type="text" placeholder="Full name (only for someone new)" value={newName} onChange={(e) => setNewName(e.target.value)} />
-        <button className="btn" disabled={busy || !email.trim()} onClick={() => run(async () => { const r = await brandApi.member(dept.id, email, true, newName); setMembers(r.members); setEmail(""); setNewName(""); }, "Added. New people were sent a welcome e-mail; their first password is varsitor.")}>Add to department</button>
+        <button className="btn" disabled={busy || !email.trim()} onClick={() => run(async () => { const r = await brandApi.member(dept.id, email, true, newName); setMembers(r.members); setEmail(""); setNewName(""); }, "Added. New people were sent a welcome e-mail; their first password is campusa.")}>Add to department</button>
       </div>
     </section>
   );
@@ -100,7 +100,7 @@ export default function DepartmentBrand() {
       </header>
       <div className="deptb">
         <h1>Department branding</h1>
-        <p className="deptb-muted">Each department can have its own name and logo, shown in the page header, on meetings and in e-mails. The colours stay Varsitor's. A person can belong to more than one department.</p>
+        <p className="deptb-muted">Each department can have its own name and logo, shown in the page header, on meetings and in e-mails. The colours stay Campusa's. A person can belong to more than one department.</p>
         {err && <p className="error-box">{err}</p>}
         {data && !data.enabled && <p className="dash-notice">Department branding is not switched on for this institution.</p>}
         {data && data.enabled && data.departments.length === 0 && <p className="dash-notice">You do not manage any department.</p>}

@@ -1,4 +1,4 @@
-// Ossevia Study sign-in and calls (2026-11-01). Its own token key, so Study and Varsitor never mix.
+// Ossevia Study sign-in and calls (2026-11-01). Its own token key, so Study and Campusa never mix.
 const BASE = import.meta.env.VITE_API_URL || "/api";
 const TOKEN_KEY = "medvr_study_token";
 const USER_KEY = "medvr_study_user";

@@ -1,4 +1,4 @@
-// Tools (2026-11-25): apps that come with Varsitor, under My account, as one grid of tiles in rows of four (like Google's
+// Tools (2026-11-25): apps that come with Campusa, under My account, as one grid of tiles in rows of four (like Google's
 // apps), with a search box. A tile opens its tool; Kraist PDF Editor opens a panel with its download and install steps
 // (installed with "Load unpacked"; whether it is on the person's plan comes from their subscription, feature "pdf").
 // To add a tool, add it to tilesFor().
@@ -210,8 +210,8 @@ export default function Tools({ mode }) {
                         icon is always there.
                       </li>
                       <li>
-                        <b>Sign in.</b> Click the Kraist icon and sign in with your Varsitor account
-                        {mode === "student" ? " (your university's short name, your matric number and your password)." : " (your Varsitor email and password)."}
+                        <b>Sign in.</b> Click the Kraist icon and sign in with your Campusa account
+                        {mode === "student" ? " (your university's short name, your matric number and your password)." : " (your Campusa email and password)."}
                       </li>
                       <li>
                         <b>Use it.</b> Open any PDF in Chrome and click the Kraist icon, or switch on <i>Auto-open PDFs</i> in Kraist's account menu so PDFs open

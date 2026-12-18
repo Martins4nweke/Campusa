@@ -57,9 +57,9 @@ export default function UpdateWatcher() {
     const on = () => {
       if (!isProtected(pathRef.current)) {
         try {
-          const last = Number(sessionStorage.getItem("varsitor_stale_reload") || 0);
+          const last = Number(sessionStorage.getItem("campusa_stale_reload") || 0);
           if (Date.now() - last > 60000) {
-            sessionStorage.setItem("varsitor_stale_reload", String(Date.now()));
+            sessionStorage.setItem("campusa_stale_reload", String(Date.now()));
             updateNow();
             return;
           }
@@ -69,10 +69,10 @@ export default function UpdateWatcher() {
       }
       setStale(true);
     };
-    window.addEventListener("varsitor:stale", on);
+    window.addEventListener("campusa:stale", on);
     window.addEventListener("vite:preloadError", on);
     return () => {
-      window.removeEventListener("varsitor:stale", on);
+      window.removeEventListener("campusa:stale", on);
       window.removeEventListener("vite:preloadError", on);
     };
   }, []);
@@ -125,7 +125,7 @@ export default function UpdateWatcher() {
       if (!(await isOutdated())) return;
       waitingRef.current = true;
       setWaiting(true);
-      if (mayReload && !isProtected(pathRef.current) && !typing()) reloadToNewest("varsitor_version_reload");
+      if (mayReload && !isProtected(pathRef.current) && !typing()) reloadToNewest("campusa_version_reload");
     };
     const onShow = () => {
       if (document.visibilityState === "visible") checkVersion(true);
@@ -186,7 +186,7 @@ export default function UpdateWatcher() {
     // Shown on every page, lectures included: the page cannot open the 3D lab or a PDF until it reloads.
     return (
       <div className="update-bar" role="alert">
-        <span>Varsitor was updated while this page was open. Reload to open the 3D lab and documents{isProtected(pathname) ? " (you will rejoin the lecture)" : ""}.</span>
+        <span>Campusa was updated while this page was open. Reload to open the 3D lab and documents{isProtected(pathname) ? " (you will rejoin the lecture)" : ""}.</span>
         <button type="button" onClick={updateNow}>
           Reload now
         </button>
@@ -196,7 +196,7 @@ export default function UpdateWatcher() {
   if (!waiting || isProtected(pathname)) return null;
   return (
     <div className="update-bar" role="status">
-      <span>A new version of Varsitor is ready.</span>
+      <span>A new version of Campusa is ready.</span>
       <button type="button" onClick={updateNow}>
         Update now
       </button>

@@ -1,7 +1,7 @@
 // LiveKit transport: Ossevia messages ride the lecture room as data packets on their own topic,
 // so they never mix with chat, polls or hand-raising.
 //
-// Security: in Varsitor every participant may publish data (chat, polls), so a student could
+// Security: in Campusa every participant may publish data (chat, polls), so a student could
 // try to send a fake view. Students therefore accept Ossevia messages only from a participant whose
 // token metadata (set by the server, not the browser) says role "lecturer".
 

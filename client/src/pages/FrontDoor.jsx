@@ -1,7 +1,7 @@
-// The front page (2026-11-17): a plain sign-in door, with no description of Varsitor's features. Varsitor is offered
+// The front page (2026-11-17): a plain sign-in door, with no description of Campusa's features. Campusa is offered
 // to institutions in Nigeria only for now (see Terms). Links that work without an account stay as they were: meeting
 // guest links, exam and lecture codes, admission applications.
-// 2026-11-27: an "About Varsitor" link opens /about (the features and tools page, pages/Home.jsx).
+// 2026-11-27: an "About Campusa" link opens /about (the features and tools page, pages/Home.jsx).
 import { useState } from "react";
 import Brand from "../components/Brand.jsx";
 import "./FrontDoor.css";
@@ -27,7 +27,7 @@ export default function FrontDoor() {
           </button>
         </div>
         <a className="door-about" href="/about">
-          About Varsitor: features and tools →
+          About Campusa: features and tools →
         </a>
         {joining && (
           <div className="door-join">

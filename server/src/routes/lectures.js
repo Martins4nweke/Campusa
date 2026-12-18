@@ -310,7 +310,7 @@ lecturesRouter.post("/staff/lectures/:id/notes", uploadNotes.single("notesFile")
       const pw = /password/i.test(err.message || "") || err.name === "PasswordException";
       warning = pw
         ? "This PDF is password-protected. It is saved for students, but they will need the password to open it, and the AI quiz can't use its text. To avoid both, save a copy without a password and upload that instead."
-        : "Varsitor couldn't read the text of this file (it may be damaged or a scanned picture). It is saved for students as it is, but the AI quiz can't use its text.";
+        : "Campusa couldn't read the text of this file (it may be damaged or a scanned picture). It is saved for students as it is, but the AI quiz can't use its text.";
     }
     if (extracted && !extracted.trim()) warning = warning || "This file has no readable text (it may be a scanned picture). It is saved for students as it is, but the AI quiz can't use it.";
     if (extracted) notesText = `${notesText}\n${extracted}`.trim();

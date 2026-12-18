@@ -169,7 +169,7 @@ export default function PlatformComms({ initialTab = "messages" }) {
           {(sent || []).map((a) => (
             <div key={a.id} style={{ marginTop: 8 }}>
               <AnnouncementCard
-                a={{ ...a, scope: "platform", signature: "From the Varsitor platform team", target: a.audience === "all" ? "All users" : "Institution admins" }}
+                a={{ ...a, scope: "platform", signature: "From the Campusa platform team", target: a.audience === "all" ? "All users" : "Institution admins" }}
                 showName={false}
               />
               <button className="btn tiny" onClick={() => remove(a.id)} style={{ marginTop: 4 }}>Delete</button>

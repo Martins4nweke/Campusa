@@ -1,10 +1,10 @@
-// Ossevia Study accounts (2026-11-01, Study step 1). Separate people from Varsitor staff and students:
+// Ossevia Study accounts (2026-11-01, Study step 1). Separate people from Campusa staff and students:
 // someone outside any institution signs up with an email and password and picks "student" or "lecturer".
 // The table lives in the shared database; the Study server (src/study.js) is the only one that uses it.
 import jwt from "jsonwebtoken";
 import { pool } from "../db/pool.js";
 
-const SECRET = process.env.JWT_SECRET || "varsitor-dev-secret-change-me";
+const SECRET = process.env.JWT_SECRET || "campusa-dev-secret-change-me";
 const EXPIRY = "30d"; // a student can study for hours; the sign-in should not drop them mid-session
 
 let ready = null;

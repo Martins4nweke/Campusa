@@ -50,7 +50,7 @@ export default function InstitutionAdmin() {
     // Simpler admission (2026-10-21): who must approve, both optional.
     admissionOffersNeedRegistrar: true,
     admissionNeedsHodApproval: false,
-    // Transcript-family fees (see varsitor-pending-corrections.md
+    // Transcript-family fees (see campusa-pending-corrections.md
     // Sections B/G/H) — Student transcript stays one flat fee, Official
     // transcript splits National vs. 4 International regions, Academic
     // verification is one flat university-wide fee. All three reuse the

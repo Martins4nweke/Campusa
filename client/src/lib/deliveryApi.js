@@ -94,7 +94,7 @@ export async function locate() {
 export function locationHelp(why, who) {
   const isPhone = /Android|iPhone|iPad/i.test(navigator.userAgent || "");
   const text = {
-    denied: "Location is blocked for Varsitor in this browser. Click the icon to the left of the web address, set Location to Allow, then try again.",
+    denied: "Location is blocked for Campusa in this browser. Click the icon to the left of the web address, set Location to Allow, then try again.",
     off: isPhone
       ? "This phone could not find its location. Turn Location on (pull down from the top of the screen), then try again."
       : "This computer could not find its location. In Windows, open Settings > Privacy & security > Location and turn on Location services and \"Let desktop apps access your location\", then try again. A phone usually works better.",

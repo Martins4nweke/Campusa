@@ -10,7 +10,7 @@ import { ah } from "../lib/asyncRoute.js";
 
 export const uiThemeRouter = Router();
 const THEMES = ["a", "b", "c"];
-const SECRET = process.env.JWT_SECRET || "varsitor-dev-secret-change-me";
+const SECRET = process.env.JWT_SECRET || "campusa-dev-secret-change-me";
 
 let ready = null;
 function ensure() {
@@ -95,8 +95,8 @@ uiThemeRouter.put(
   requireStaff,
   requireInstitutionCoordinator,
   ah(async (req, res) => {
-    const t = req.body?.theme || null; // null = follow the Varsitor default
-    if (t !== null && !THEMES.includes(t)) return res.status(400).json({ error: "Choose A, B, C or the Varsitor default." });
+    const t = req.body?.theme || null; // null = follow the Campusa default
+    if (t !== null && !THEMES.includes(t)) return res.status(400).json({ error: "Choose A, B, C or the Campusa default." });
     await ensure();
     await pool.query("UPDATE institutions SET ui_theme = $1 WHERE id = $2", [t, req.staff.institutionId]);
     res.json({ theme: t });

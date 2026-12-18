@@ -1,4 +1,4 @@
-# Varsitor - link preview shows the programmes being advertised (2026-10-05)
+# Campusa - link preview shows the programmes being advertised (2026-10-05)
 # 'Now admitting: MBA, Executive MBA, DBA and 25 more programmes.' replaces the old sentence.
 # Files: server\src\routes\shareCard.js (changed); client\api\share-apply.js (replaced, old copy backed up).
 $ErrorActionPreference = "Stop"

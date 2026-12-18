@@ -16,7 +16,7 @@ import PasswordInput from "../components/PasswordInput.jsx";
 // offer work correctly), rather than us keeping a second, plaintext
 // copy of it in localStorage where any script on the page — or anyone
 // at a shared computer opening dev tools — could read it straight out.
-const REMEMBER_KEY = "varsitor_student_remember";
+const REMEMBER_KEY = "campusa_student_remember";
 
 function loadRemembered() {
   try {

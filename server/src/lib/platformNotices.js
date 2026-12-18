@@ -42,7 +42,7 @@ export function ensurePlatformNoticeSchema() {
   return ensured;
 }
 
-export const PLATFORM_SIGNATURE = "From the Varsitor platform team";
+export const PLATFORM_SIGNATURE = "From the Campusa platform team";
 export const platformThreadKey = (adminStaffId) => `pm:${adminStaffId}`; // read marker for the institution admin
 export const platformAdminThreadKey = (adminStaffId) => `pmp:${adminStaffId}`; // read marker for a platform admin
 
@@ -96,7 +96,7 @@ export async function platformNoticesFor({ isAdmin, staffId = null, studentId = 
     sender_role: "platform_admin",
     staff_id: null,
     signature: PLATFORM_SIGNATURE,
-    target: "Varsitor platform",
+    target: "Campusa platform",
     posted_by: null,
   }))].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
 }

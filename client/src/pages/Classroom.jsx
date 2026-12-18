@@ -84,7 +84,7 @@ export default function Classroom() {
   // Camera quality for live lectures (remembered on this device): "hd" = 720p, "fullhd" = 1080p.
   const [cameraQuality, setCameraQuality] = useState(() => {
     try {
-      return localStorage.getItem("varsitor:lectureCameraQuality") === "fullhd" ? "fullhd" : "hd";
+      return localStorage.getItem("campusa:lectureCameraQuality") === "fullhd" ? "fullhd" : "hd";
     } catch {
       return "hd";
     }
@@ -92,7 +92,7 @@ export default function Classroom() {
   function chooseCameraQuality(q) {
     setCameraQuality(q);
     try {
-      localStorage.setItem("varsitor:lectureCameraQuality", q);
+      localStorage.setItem("campusa:lectureCameraQuality", q);
     } catch {
       /* remembering is optional */
     }

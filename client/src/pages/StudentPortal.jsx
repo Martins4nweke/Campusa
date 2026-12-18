@@ -158,7 +158,7 @@ export default function StudentPortal() {
   const [transcript, setTranscript] = useState({ eligibility: null, status: null });
   const [transcriptBusy, setTranscriptBusy] = useState(false);
 
-  // Official transcript (see varsitor-pending-corrections.md Section B)
+  // Official transcript (see campusa-pending-corrections.md Section B)
   // — the institution-to-institution copy, grouped under the same
   // "Transcript Request" area as Student transcript above, but its own
   // state: a student can have several of these open at once (one per
@@ -169,7 +169,7 @@ export default function StudentPortal() {
   const [officialTranscriptBusy, setOfficialTranscriptBusy] = useState(false);
   const [officialTranscriptReceiptBusy, setOfficialTranscriptReceiptBusy] = useState(null); // holds the request id currently uploading
 
-  // Verification of Academic Records (see varsitor-pending-corrections.md
+  // Verification of Academic Records (see campusa-pending-corrections.md
   // Section H) — same shape as Official transcript above, one flat fee
   // instead of a 5-tier regional schedule.
   const [academicVerification, setAcademicVerification] = useState({ fees: null, history: [] });

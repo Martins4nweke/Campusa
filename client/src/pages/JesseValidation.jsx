@@ -25,7 +25,7 @@ export default function JesseValidation() {
   const [d, setD] = useState(null);
   const [err, setErr] = useState("");
   useEffect(() => {
-    document.title = "Jesse: statistical validation · Varsitor";
+    document.title = "Jesse: statistical validation · Campusa";
     fetch(`${BASE}/public/jesse/validation`)
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error("The validation could not be run just now."))))
       .then(setD)
@@ -37,7 +37,7 @@ export default function JesseValidation() {
   return (
     <main className="jv">
       <header className="jv-head">
-        <div className="jv-kicker">Varsitor · Jesse, a review workspace</div>
+        <div className="jv-kicker">Campusa · Jesse, a review workspace</div>
         <h1>Statistical validation</h1>
         <p className="jv-lead">
           Jesse's meta-analysis engine is compared with <a href="https://www.metafor-project.org/" target="_blank" rel="noreferrer">metafor</a>, the reference R package for meta-analysis (Viechtbauer 2010). The comparisons below are not stored results: they run live on Jesse's current engine each time this page loads.
@@ -60,11 +60,11 @@ export default function JesseValidation() {
       <section className="jv-card">
         <h2>How to cite</h2>
         <p className="jv-cite">
-          Jesse (version {version}) [computer software]. Varsitor; 2026. Statistical validation available from {url} (accessed {today}).
+          Jesse (version {version}) [computer software]. Campusa; 2026. Statistical validation available from {url} (accessed {today}).
         </p>
         <p>A sentence for the methods section:</p>
         <p className="jv-cite">
-          Analyses were conducted in Jesse {version} (Varsitor), whose results agree with the metafor package for R (Viechtbauer 2010; validation at {url}); an R script reproducing each analysis with metafor is provided in the supplementary material.
+          Analyses were conducted in Jesse {version} (Campusa), whose results agree with the metafor package for R (Viechtbauer 2010; validation at {url}); an R script reproducing each analysis with metafor is provided in the supplementary material.
         </p>
         <p className="jv-small">Every analysis in Jesse can be exported as an R script (Analysis tab › R code), so reviewers and readers can rerun it in R.</p>
       </section>
@@ -162,7 +162,7 @@ export default function JesseValidation() {
       </section>
 
       <footer className="jv-foot">
-        Viechtbauer W. Conducting meta-analyses in R with the metafor package. J Stat Softw. 2010;36(3):1-48. · <a href="/">Varsitor</a>
+        Viechtbauer W. Conducting meta-analyses in R with the metafor package. J Stat Softw. 2010;36(3):1-48. · <a href="/">Campusa</a>
       </footer>
     </main>
   );

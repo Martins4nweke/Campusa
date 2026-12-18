@@ -78,7 +78,7 @@ export function verifyCode(secret, code, { time = Date.now(), lastStep = 0 } = {
   return hit;
 }
 
-export function otpauthUri({ secret, account, issuer = "Varsitor" }) {
+export function otpauthUri({ secret, account, issuer = "Campusa" }) {
   const label = encodeURIComponent(`${issuer}:${account}`);
   return `otpauth://totp/${label}?secret=${secret}&issuer=${encodeURIComponent(issuer)}&algorithm=SHA1&digits=6&period=${STEP_SECONDS}`;
 }

@@ -18,18 +18,18 @@ import { pool } from "./pool.js";
 
 // SAFETY (2026-10-21): the accounts above get a publicly known password (including an institution admin and a
 // registrar), so this must never run against the live database. Like seed.js, it refuses unless DATABASE_URL points
-// at this computer, or VARSITOR_DEMO_DB=yes is set on purpose for a demo database kept online.
+// at this computer, or CAMPUSA_DEMO_DB=yes is set on purpose for a demo database kept online.
 {
   const url = process.env.DATABASE_URL || "";
   const local = /@(localhost|127\.0\.0\.1)(:\d+)?\//.test(url) || /^postgres(ql)?:\/\/(localhost|127\.0\.0\.1)/.test(url);
-  if (!local && process.env.VARSITOR_DEMO_DB !== "yes") {
-    console.error("Not run: DATABASE_URL is not on this computer. The admissions demo creates logins with a publicly known password, so it is for a demo copy only (set VARSITOR_DEMO_DB=yes only for a demo database kept online).");
+  if (!local && process.env.CAMPUSA_DEMO_DB !== "yes") {
+    console.error("Not run: DATABASE_URL is not on this computer. The admissions demo creates logins with a publicly known password, so it is for a demo copy only (set CAMPUSA_DEMO_DB=yes only for a demo database kept online).");
     process.exit(1);
   }
 }
 
 const SHORT = process.env.DEMO_INSTITUTION || "DUFUHS";
-const PASSWORD = process.env.DEMO_PASSWORD || "Demo-Varsitor-2026";
+const PASSWORD = process.env.DEMO_PASSWORD || "Demo-Campusa-2026";
 const DRY = process.argv.includes("--dry-run");
 const LEAVE_ROLES = process.argv.includes("--leave-roles");
 
@@ -56,7 +56,7 @@ async function main() {
     say(`Institution: ${inst.name} (${inst.short_name})`);
     const hash = await bcrypt.hash(PASSWORD, 10);
 
-    // 1. Staff demo accounts (a staff email is unique across Varsitor).
+    // 1. Staff demo accounts (a staff email is unique across Campusa).
     const staff = {};
     for (const s of STAFF) {
       const found = (await client.query("SELECT id, institution_id FROM staff WHERE lower(email) = lower($1)", [s.email])).rows[0];

@@ -1,7 +1,7 @@
 // Price catalogue for the add-on services (2026-11-01). ONE place for every number, so the
 // pricing pages, checkout and limits all read the same thing. Changing a price = editing here.
 // All amounts are USD. STATUS: agreed starting point from the pricing discussion; the owner will
-// still review them, and the Varsitor price page and Ossevia prices are updated later.
+// still review them, and the Campusa price page and Ossevia prices are updated later.
 //
 // Products (features) a plan can switch on:
 //   medvr    = the 3D lab and Study

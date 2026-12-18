@@ -3214,21 +3214,21 @@ navigates straight to the right chat when clicked.
   pages' existing fetch-on-mount effects; worth revisiting if it comes
   up in practice.
 
-## 2026-09-28 — Varsitor rename + real homepage
+## 2026-09-28 — Campusa rename + real homepage
 
-**What changed**: the platform is renamed from Invigil to **Varsitor**
+**What changed**: the platform is renamed from Invigil to **Campusa**
 (Uchay's choice), and "/" is a real landing page instead of the exam-code
 entry screen.
 
 **Rename scope**: every user-facing and internal reference to "Invigil"
-became "Varsitor" — page title, `Brand.jsx`, README/DEPLOYMENT/
+became "Campusa" — page title, `Brand.jsx`, README/DEPLOYMENT/
 PLATFORM_BLUEPRINT.md, error copy, console log banner, `server/package.json`
 name, localStorage/sessionStorage key prefixes (`staffApi.js`,
 `studentApi.js`, `DeviceCheck.jsx`'s camera-choice key,
 `StudentSessionChat.jsx`'s seen-message key, `offlineQueue.js`'s queue
 key), the dev-only insecure JWT secret fallback string in `auth.js`/
 `signaling.js`/`index.js`, and the demo/platform-admin seed credentials in
-`seed.js` (`platformadmin@invigil.app` → `platformadmin@varsitor.app`,
+`seed.js` (`platformadmin@invigil.app` → `platformadmin@campusa.app`,
 password strings too — safe to change because `seed.js` unconditionally
 deletes and re-creates the whole DUFUHS demo institution, including the
 platform-admin row tied to it by FK, on every run; it's a demo reseed
@@ -3367,8 +3367,8 @@ passwords (hashed server-side, never persisted client-side at all).
 
 Instead, "remember me" only stores the non-secret parts needed to
 pre-fill the form: for students, `institutionShortName` + `matricNumber`
-(`varsitor_student_remember`); for staff, `email`
-(`varsitor_staff_remember`). The password field itself is always left
+(`campusa_student_remember`); for staff, `email`
+(`campusa_staff_remember`). The password field itself is always left
 blank and empty on page load. The actual password remembering is handed
 off to the browser's own native password manager instead, which is what
 the screenshot Uchay sent already showed working (Chrome offering to
@@ -3479,7 +3479,7 @@ and `departmentName: "Computer Science"` correctly.
 ## 2026-09-28 — Homepage: marketing, pricing, demo requests
 
 The homepage (`Home.jsx`) was a plain feature list — fine when the only
-people landing on it already knew what Varsitor was. Once the platform
+people landing on it already knew what Campusa was. Once the platform
 started being pitched to institutions directly (see the institutional
 pitch deck built the same day), the homepage needed to actually sell:
 the adoption-stages story from the pitch deck, real pricing, and a way
@@ -3542,8 +3542,8 @@ invisible.
 ## 2026-09-29 — University logo + department header
 
 Every department-scoped page header (HOD, Department documents) shows the
-department's name beside the Varsitor mark and the University's own logo
-on the right, next to the signed-in staff member. The Varsitor mark also
+department's name beside the Campusa mark and the University's own logo
+on the right, next to the signed-in staff member. The Campusa mark also
 carries the logo, sized up and pulled close to the institution name for
 every institution. Upload/replace stays Institution-Coordinator-only
 (`ASSET_SLOTS.logo` in `institutionAdmin.js`).
@@ -3725,7 +3725,7 @@ the same as CSV.
   server memory, cached by browsers for a year under a version that
   changes only when the logo is replaced; the page also remembers the
   address. Broken logos are hidden instead of showing alt text. Both
-  header logos (beside Varsitor, and top right on department pages) use
+  header logos (beside Campusa, and top right on department pages) use
   it.
 * **Application page**: its lookups run in parallel; after 8 seconds it
   says it's slow, and says so plainly if the server can't be reached.
@@ -3965,8 +3965,8 @@ smoke test calling 180 page addresses as 10 different staff roles.
 Fixed:
 * **Demo seed could create a known platform-admin login on the live database.**
   `npm run seed` writes logins whose passwords are in the code (including
-  platformadmin@varsitor.app). It now refuses any database not on this
-  computer unless VARSITOR_DEMO_DB=yes; DEPLOYMENT.md no longer suggests
+  platformadmin@campusa.app). It now refuses any database not on this
+  computer unless CAMPUSA_DEMO_DB=yes; DEPLOYMENT.md no longer suggests
   running it on Supabase.
 * **schema.sql** failed with 15 errors on an empty database (it altered the
   subject-result tables before they existed). It now contains the same
@@ -3984,7 +3984,7 @@ right sign-in, every page call matches a server route.
 
 To check by hand: Render must have NODE_ENV=production and a long random
 JWT_SECRET (the server refuses the public default only in production); and
-platformadmin@varsitor.app must not sign in with the demo password on the
+platformadmin@campusa.app must not sign in with the demo password on the
 live site.
 
 Left as is: exams switched to "relax gaze lockout" before Scratch mode
@@ -4017,7 +4017,7 @@ in routes/twoStep.js so index.js needs no change). Needs the current password;
 the new one follows lib/passwordRules.js (10+ characters, not common, not the
 email or name). Every other device is signed out; this one stays signed in.
 Added because the live database had the demo platform admin
-(platformadmin@varsitor.app) with its publicly known seed password and staff had
+(platformadmin@campusa.app) with its publicly known seed password and staff had
 no way to change a password in the app.
 
 ## 2026-10-21 — Platform admin page in tabs, with Security & settings
@@ -4041,24 +4041,24 @@ Security & settings.
 
 ## 2026-10-21 — Online demo for VideoScript, with a reset address
 
-VideoScript runs online (Render), so it can only reset Varsitor's demo data if the demo is online too. The demo
-is now the main Varsitor code running as a second Render service ("varsitor-demo") with its own free Supabase
+VideoScript runs online (Render), so it can only reset Campusa's demo data if the demo is online too. The demo
+is now the main Campusa code running as a second Render service ("campusa-demo") with its own free Supabase
 project, never the live database. Nothing changes on the live server.
 
 * **Reset address** (routes/demoReset.js): `POST /api/demo/videoscript-reset`, secret in the `X-VideoScript-Key`
   header. It runs migrate.js, dressDemoInstitution.js --undo, seed.js, seedAdmissionsDemo.js and
   dressDemoInstitution.js, with VideoScript's names for a copy in VIDEOSCRIPT_NAMES (ordinary video: plain reset;
   copy: the school and/or programme renamed on screen). One at a time, 5-minute limit.
-* **Only on the demo:** the address exists only when VARSITOR_DEMO_MODE=yes, VARSITOR_DEMO_DB=yes and a
+* **Only on the demo:** the address exists only when CAMPUSA_DEMO_MODE=yes, CAMPUSA_DEMO_DB=yes and a
   VIDEOSCRIPT_RESET_KEY of 24+ characters are all set. The live server sets none of them, so there it is a 404.
   seed.js, seedAdmissionsDemo.js and dressDemoInstitution.js each also refuse a database that is not on the
-  computer unless VARSITOR_DEMO_DB=yes (seedAdmissionsDemo.js got this guard now: it creates an institution
+  computer unless CAMPUSA_DEMO_DB=yes (seedAdmissionsDemo.js got this guard now: it creates an institution
   admin and a registrar with a known password).
 * **One service, one address:** with SERVE_CLIENT=yes the server also serves the built website (client/dist,
   VITE_API_URL=/api at build time), with the camera/microphone permissions the website needs. In demo mode the
   server applies schema.sql at start, so a brand-new demo database works without a separate migrate step.
 * The demo scripts (dressDemoInstitution.js, seedAdmissionsDemo.js) now live in the main repo, so the demo
-  always runs the newest Varsitor.
+  always runs the newest Campusa.
 
 ## 2026-10-26 — MedVR 3D lab in live lectures (first step)
 
@@ -4073,8 +4073,8 @@ panels open and close with the lecturer's; a student can drag the model to explo
   is kept out of the offline pre-download (vite.config.js) so students who never use it download nothing extra.
 * **Only the lecturer drives.** Every participant may send data (chat, polls), so students accept MedVR messages
   only from the participant whose server-issued token metadata says role "lecturer".
-* **Separable.** The engine lives in client/src/medvr/ and knows nothing about Varsitor, so it can later be sold
-  as its own LTI tool. Varsitor-specific code is MedVRLaunch.jsx, MedVRLab.jsx and four lines in LectureMeet.jsx.
+* **Separable.** The engine lives in client/src/medvr/ and knows nothing about Campusa, so it can later be sold
+  as its own LTI tool. Campusa-specific code is MedVRLaunch.jsx, MedVRLab.jsx and four lines in LectureMeet.jsx.
 * **Content status.** The first pack ("Stroke and the hemiplegic shoulder": normal shoulder, MCA stroke,
   hemiplegic shoulder subluxation) uses simple placeholder shapes, and every concept is labelled
   **Illustrative**. Its five sources are real works whose page numbers and editions a reviewer must confirm;
@@ -4145,7 +4145,7 @@ server, because the browser's recognition is weaker with medical terms; the brow
   supraspinatus or glenohumeral are recognised.
 * **Fallback and reconnect.** Sessions that end are reopened quietly while voice is on; if the service is not
   set up, refuses, or fails 3 times, the lab switches to browser recognition for the rest of the lecture.
-* **Naming.** The lab says "Varsitor's speech service", not the provider's name, as with the AI generator.
+* **Naming.** The lab says "Campusa's speech service", not the provider's name, as with the AI generator.
 * **Cost.** Default model gpt-4o-transcribe (MEDVR_TRANSCRIBE_MODEL to change), roughly $0.36 per lecture-hour
   of speech at the list price when this was written; check the provider's current pricing.
 
@@ -4238,7 +4238,7 @@ and go full screen (the lab only; Esc leaves). Zoom buttons sit at the bottom ce
 ## 2026-10-26 — Lecture documents beside the 3D lab (instead of sharing a screen)
 
 Sharing a window meant switching away from the browser to scroll or change slides, which hid the 3D lab.
-Now the lecturer presents documents inside Varsitor, in the left pane beside the lab ("Slides & notes").
+Now the lecturer presents documents inside Campusa, in the left pane beside the lab ("Slides & notes").
 * **What can be shown** (routes/lectureDocuments.js): PDF (exactly, page by page, rendered in the browser
   with pdf.js), pictures JPG/PNG/WebP (one per page, several uploaded together, ordered by file name),
   Word .docx (converted once on the server with mammoth to clean HTML: headings, lists, tables,
@@ -4331,7 +4331,7 @@ the whole document. Page buttons remain only for picture sets.
   upload lowers the frame rate, not the sharpness of the face.
 
 ## MedVR voice: show why the speech service is not used (2026-10-26)
-When Varsitor's speech service (OpenAI realtime transcription) could not start, the lab fell back silently to
+When Campusa's speech service (OpenAI realtime transcription) could not start, the lab fell back silently to
 the browser's speech recognition, and the interpreter usually fails for the same reason, so only word rules
 were left. The voice status line now gives the reason from the server (no key on the server, key refused,
 no credit, lecture not live, rate limit), and the server names OpenAI's refusal (401, 429, other).
@@ -4465,7 +4465,7 @@ caption and each other. If nothing fits (e.g. zoomed in close), the name goes to
   The 3D lab and the PDF reader load on demand and are not in the offline copy (to spare students' data), so after
   a deploy their old files are gone from the server and loading them fails ("This PDF could not be opened", no 3D lab).
 - Now: a failed load of the 3D lab, the document viewer or the PDF reader (or any vite:preloadError) shows a bar on
-  every page, lectures included: "Varsitor was updated while this page was open. Reload ..." with a Reload button.
+  every page, lectures included: "Campusa was updated while this page was open. Reload ..." with a Reload button.
   The PDF reader retries after a reload instead of keeping the failure.
 
 ## Missing app files after an update (2026-10-26)
@@ -4474,7 +4474,7 @@ caption and each other. If nothing fits (e.g. zoomed in close), the name goes to
   is no longer rewritten (a missing file is a plain 404).
 - When a part of the app cannot load (vite:preloadError or our own check), pages outside lectures and exams now
   reload themselves to the new version (at most once a minute); lectures and exams show the reload bar.
-- Each web address (varsitor.vercel.app, varsitor.divinetech.africa) keeps its own saved copy of the app in the
+- Each web address (campusa.vercel.app, campusa.divinetech.africa) keeps its own saved copy of the app in the
   browser; the API must list both in CORS_ORIGIN on Render.
 
 ## MedVR atlas: thorax (2026-10-27)
@@ -4753,7 +4753,7 @@ Reverses the 2026-10-04 "Admissions only" rule. A department HOD creates and edi
 - A Department plan covers lecturers only (not students). Students are covered by the institution plan, or buy a personal student plan.
 - Personal plans: Lecturer and Student, 14-day trial, AI top-ups of 10 conversions for $4.
 - Banked days: if a person pays personally and a department or the institution then covers them, their paid days PAUSE and are kept; if that cover ends, the days resume. No refunds. No daily job: every access check settles the clock (`entitlementLogic.js`).
-- Prices in the file are the agreed starting point and still get reviewed with the Varsitor and MedVR price pages.
+- Prices in the file are the agreed starting point and still get reviewed with the Campusa and MedVR price pages.
 
 **Not yet built.** Checkout and card payment (needs Paystack/Stripe keys), the webhook, My subscription, department purchase by HOD, trial start, AI pool counting, and connecting the PDF Studio and MedVR access checks to `accessFor`.
 
@@ -4764,7 +4764,7 @@ Reverses the 2026-10-04 "Admissions only" rule. A department HOD creates and edi
 
 **Test mode.** With no `PAYSTACK_SECRET_KEY`, checkout says "Card payment is not set up yet". With `SUBSCRIPTION_TEST_MODE=yes` it offers a "Record a test payment" button that adds the days without moving money. Never turn the test mode on once real keys are in (the server refuses test payments when keys exist).
 
-**To go live.** On Render set `PAYSTACK_SECRET_KEY`, `PAYSTACK_CURRENCY` (NGN or USD), `USD_NGN_RATE` (naira per dollar, if NGN), and `APP_URL` (the website address). In the Paystack dashboard set the webhook URL to `https://varsitor.onrender.com/api/subscription/webhook/paystack`.
+**To go live.** On Render set `PAYSTACK_SECRET_KEY`, `PAYSTACK_CURRENCY` (NGN or USD), `USD_NGN_RATE` (naira per dollar, if NGN), and `APP_URL` (the website address). In the Paystack dashboard set the webhook URL to `https://campusa.onrender.com/api/subscription/webhook/paystack`.
 
 **Not yet built.** HOD buying a department plan, the 14-day trial start, AI conversion counting, connecting MedVR / PDF Studio / meetings access to `accessFor`.
 
@@ -4797,13 +4797,13 @@ Reverses the 2026-10-04 "Admissions only" rule. A department HOD creates and edi
 **Not yet built.** Institutions requesting the add-on themselves; the add-on price shown on the institution upgrade screen.
 ## MedVR Study, step 1: separate site, accounts, notes beside the 3D lab (2026-11-01)
 
-**What it is.** A standalone MedVR for people outside any institution (and for lecturers/students who want it alone). Same repo, but its own Render service (`node src/study.js`) and its own Vercel project (build with `VITE_APP_MODE=study`), so Study traffic cannot slow a live Varsitor lecture. Same Supabase database, with a small connection cap (`DB_POOL_MAX`, e.g. 3 on the Study service). Move to its own database only if Study usage grows.
+**What it is.** A standalone MedVR for people outside any institution (and for lecturers/students who want it alone). Same repo, but its own Render service (`node src/study.js`) and its own Vercel project (build with `VITE_APP_MODE=study`), so Study traffic cannot slow a live Campusa lecture. Same Supabase database, with a small connection cap (`DB_POOL_MAX`, e.g. 3 on the Study service). Move to its own database only if Study usage grows.
 
-**Accounts.** `study_users` (email + password, choose student or lecturer). A Study lecturer counts as `staff` kind and a Study student as `student` kind in the entitlements tables, with the Study user id as holder id and no institution. Sign-in lasts 30 days. Not built yet: email confirmation, password reset, signing in with a Varsitor login.
+**Accounts.** `study_users` (email + password, choose student or lecturer). A Study lecturer counts as `staff` kind and a Study student as `student` kind in the entitlements tables, with the Study user id as holder id and no institution. Sign-in lasts 30 days. Not built yet: email confirmation, password reset, signing in with a Campusa login.
 
-**Plan and trial.** Same prices as the personal plans (lecturer $12/$115, student $4/$38). The 14-day free trial and the plan check are ALWAYS enforced for Study accounts (Varsitor's `MEDVR_ENFORCE` switch does not apply). The page re-checks the plan every 15 minutes; if it ends, the person finishes the page they are on and sees Subscribe. No limit on hours.
+**Plan and trial.** Same prices as the personal plans (lecturer $12/$115, student $4/$38). The 14-day free trial and the plan check are ALWAYS enforced for Study accounts (Campusa's `MEDVR_ENFORCE` switch does not apply). The page re-checks the plan every 15 minutes; if it ends, the person finishes the page they are on and sees Subscribe. No limit on hours.
 
-**Own plan days now count one at a time.** A free trial is used first, then paid days (before, paying during the trial burned both at once). Applies to Varsitor staff and students too.
+**Own plan days now count one at a time.** A free trial is used first, then paid days (before, paying during the trial burned both at once). Applies to Campusa staff and students too.
 
 **Notes.** Kept in the browser (IndexedDB), not on the server: typed notes, .txt/.md, Word (.docx), PDF, pictures. They use the same viewer and tap-a-sentence-to-3D engine as live lectures (special lecture id `study`). The 3D lab runs on a Room that never connects.
 
@@ -4813,9 +4813,9 @@ Reverses the 2026-10-04 "Admissions only" rule. A department HOD creates and edi
 **What it does.** A new Study account must enter a 6-digit code emailed to it before it gets a sign-in (so nobody can start trials with other people's addresses). Forgot password: a 6-digit code is emailed, then the person sets a new password. Codes last 15 minutes, allow 5 wrong tries, and can be re-sent once a minute (only a hash is stored, in `study_codes`). A reset code also proves the address. Accounts made before this stay confirmed. The Study server sends mail through the same `SMTP_*` settings as the main server (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, optional `SMTP_FROM`), copied to the Study service on Render. Without them, sign-up answers "We could not send the email" and nobody can confirm.
 ## MedVR Study logo and link preview (2026-11-01)
 
-**Logo.** A teal 3D cube with a white medical cross, circled by a gold orbit (palette matches Varsitor: dark ink, teal, gold); wordmark "MedVR" in serif with "STUDY" spaced below. Files in `client/public`: `medvr-mark.svg`, `medvr-mark-192.png`, `medvr-mark-512.png`, `medvr-og.jpg` (1200x630 link preview), `medvr-study.webmanifest`.
+**Logo.** A teal 3D cube with a white medical cross, circled by a gold orbit (palette matches Campusa: dark ink, teal, gold); wordmark "MedVR" in serif with "STUDY" spaced below. Files in `client/public`: `medvr-mark.svg`, `medvr-mark-192.png`, `medvr-mark-512.png`, `medvr-og.jpg` (1200x630 link preview), `medvr-study.webmanifest`.
 
-**Where it shows.** The Study build (`VITE_APP_MODE=study`) writes its own title, icon, home-screen manifest and WhatsApp/Facebook/Telegram/LinkedIn link-preview tags into `index.html` at build time (`medvrStudyHtml` in `vite.config.js`); the Varsitor build is unchanged. The site address in the tags is `VITE_SITE_URL` (default `https://divinetech-medvr.vercel.app`). Every Study email (confirmation and reset codes) carries the logo as an inline picture (`server/src/lib/studyEmailAssets.js`). A link already shared can keep showing the old picture for a while: WhatsApp keeps its own cache.
+**Where it shows.** The Study build (`VITE_APP_MODE=study`) writes its own title, icon, home-screen manifest and WhatsApp/Facebook/Telegram/LinkedIn link-preview tags into `index.html` at build time (`medvrStudyHtml` in `vite.config.js`); the Campusa build is unchanged. The site address in the tags is `VITE_SITE_URL` (default `https://divinetech-medvr.vercel.app`). Every Study email (confirmation and reset codes) carries the logo as an inline picture (`server/src/lib/studyEmailAssets.js`). A link already shared can keep showing the old picture for a while: WhatsApp keeps its own cache.
 ## Kinesiology library, stage 52: playable concepts and the convex-concave rule on real bones (2026-11-02)
 
 **Library plan.** One library with two shelves, Biomechanics and Kinesiology, about 105 concepts from both outlines (no course codes, weeks or school names anywhere on screen). A concept's `theme` starts with its shelf ("Kinesiology · Joint mechanics", "Biomechanics · Stability and balance"); the View list groups by it. Built in merged stages from 52 onwards, joint mechanics first.
@@ -5544,7 +5544,7 @@ The owner asked that an Ossevia account cannot be shared: two devices or two peo
 - At most 2 devices per account (a device = one browser on one phone or computer; only a hash of its random id is kept). A third device is refused with the list of the 2 devices ("Chrome on Android, used today"); the person may remove one, at most once every 7 days. The platform admin can clear an account's devices at any time, by its email (`POST /api/subscription/ossevia/devices/reset`), for a lost or stolen phone.
 - One at a time: the device that last opened the lab is the one in use. An open lab checks every 30 s (and when the tab comes back); when the other device has taken over, the lab is covered with "Ossevia is now open on your other device" and "Use it here". In a live lecture only the lab gives way, never the lecture.
 - Applies to everyone using Ossevia 3D: personal plans, department and institution cover, pilots (live lectures for the lecturer, Prepare lectures, the student portal's Ossevia lab, Ossevia Study). Students following a lecturer's 3D in a live lecture are not checked (they do not open the lab themselves).
-- Follows the same switch as the plans: always for Ossevia Study accounts; for Varsitor accounts only when MEDVR_ENFORCE=yes. Any fault lets the person in (a lecture never stops for a billing check). The platform admin is not limited.
+- Follows the same switch as the plans: always for Ossevia Study accounts; for Campusa accounts only when MEDVR_ENFORCE=yes. Any fault lets the person in (a lecture never stops for a billing check). The platform admin is not limited.
 - Tables `ossevia_devices` and `ossevia_device_holders` are made by the server itself on first use (no manual migration).
 - Checks: the rules run against a real PostgreSQL 16 (third device refused; removal once per 7 days; "Use it here" back and forth; a removed device is told; three new devices at once cannot all get in; Study accounts kept apart; admin reset); `vite build` passes.
 
@@ -5562,7 +5562,7 @@ From the owner's "Ossevia Dissection — Copyright-Safe Build Plan" (8 Nov). Def
 - The viewer passes a tap to a model that names structures (BuiltAsset.pick) when there is no atlas.
 - Region data (client/src/medvr/dissection/regions.ts): D0 region the cubital fossa, 6 steps (skin; superficial fascia; deep fascia; boundaries; contents; floor), identify lists, two clinical notes, one gap (bicipital aponeurosis, not in the models: text only). All text original, written from anatomical facts; concept `dissect-cubital-fossa` on a new shelf "Dissection" (after Anatomy).
 - Words in a readout longer than one line now show as a paragraph under the label (the step's instruction and identify list), in every view.
-- Source log client/src/medvr/dissection/SOURCES.csv; Credits and licences page (/credits, in Varsitor and Ossevia Study, linked from the Study menu) built from it.
+- Source log client/src/medvr/dissection/SOURCES.csv; Credits and licences page (/credits, in Campusa and Ossevia Study, linked from the Study menu) built from it.
 - Licence check tools/licence-check.mjs (run before and after each install): client 427 packages, nothing GPL, AGPL, LGPL, SSPL or non-commercial shipped (lightningcss MPL-2.0 is a build tool only).
 - Not done yet (clean-room steps 3 to 6): the facts and order were not checked against Last's or Cunningham 2018/1940 (not available to Claude), no similarity check against a digital copy, and the owner's anatomy review is pending. Disagreements list: none recorded yet.
 - Checks: every step drawn in the test browser (incision, flaps, fat, fascia, muscles, contents, floor, Free mode, a tap ticks the median cubital vein); the lab checklist passes; s62 to sD0 all bad 0 (sD0: 4 sentences); every older sentence gives the same view as before; `val.cjs` issues 0; `vite build` passes.
@@ -5659,7 +5659,7 @@ Four regions on a new shelf "Dissection · Back", each with original steps, iden
 ## Stage 84: Ossevia works without internet (2026-11-10)
 
 Owner: the 3D lab should work when the internet is out, for students and for lecturers (with a projector); after 7 days it must tell the user to connect so the subscription can be tracked; it must work only on the account's registered devices and the downloaded lab must not be shareable with people who are not subscribed.
-- Cause of "not working offline": the Ossevia Study site never switched on the service worker (only Varsitor did), so nothing was kept on the device; and the joint models (shoulder, knee, spine and others under /medvr/joints) were not covered by the saved-model rule even where it was on.
+- Cause of "not working offline": the Ossevia Study site never switched on the service worker (only Campusa did), so nothing was kept on the device; and the joint models (shoulder, knee, spine and others under /medvr/joints) were not covered by the saved-model rule even where it was on.
 - Study now registers the service worker (a new version waits and is switched on when the person leaves the tab or is on a page other than the lab or a live lecture, never in the middle of the 3D lab).
 - Build step: `medvr-offline.json` lists every model and the lab's scripts by region (written by vite.config.js from public/medvr), about 30 MB in all: the lab itself 5 MB, Upper limb 2.3, Lower limb 2.9, Chest 4.1, Abdomen 3.0, Pelvis (male) 1.0, Pelvis (female) 1.0, Spine and back 2.5, Head and neck 4.2, Brain 2.3, Joints and movement 1.4, Other 0.5.
 - "Use without internet" page (/study/offline, also a button on the dashboard and in the lab's bottom strip): download everything or only the regions ticked, per-region Saved / Partly saved / Not saved with Remove, a progress bar, a Stop button, a check that there is room, and a request that the browser keeps the files. The files go into the two caches the service worker already reads (medvr-lab, medvr-models), so the lab opens and loads them with no network. Saved-model expiry is now 400 days (was 90) so a downloaded model never goes stale before the pass can be renewed.
@@ -5674,7 +5674,7 @@ Owner: the 3D lab should work when the internet is out, for students and for lec
 
 Owner: in a dissection on the laptop the 3D turned once and kept turning where she did not want; the phone had not received any of the changes.
 - Turning: the glide after a turn was counted in pictures, not seconds, and the dissection's check of which names are hidden behind other parts (fired at many rays, from Stage D3a, heavier with D5) stalled the picture while she turned. Slower pictures made the glide last much longer. Now the glide runs one step for each 1/60 s that has passed (at most 6; one step when waking from rest), so it stops in the same time on any machine; and the hidden-name check waits until the camera has been still for 0.15 s (at most every 0.8 s while moving, and never closer than 8 times its own cost). In the test page, the glide after a drag stopped within about 2 seconds.
-- Updates: Varsitor's update watcher and Study's service worker now look for a new version every time the app comes back on screen (a phone unlocked, the app reopened) as well as every 10 minutes, and switch on a waiting version in the first 20 seconds after the app opens or returns, on a page that is not an exam, live lecture or lecture recording, with nobody typing (Study: not on the 3D lab). Exams and live lectures are protected as before.
+- Updates: Campusa's update watcher and Study's service worker now look for a new version every time the app comes back on screen (a phone unlocked, the app reopened) as well as every 10 minutes, and switch on a waiting version in the first 20 seconds after the app opens or returns, on a page that is not an exam, live lecture or lecture recording, with nobody typing (Study: not on the 3D lab). Exams and live lectures are protected as before.
 - The "Update now" fallback, which clears the site's saved copy, no longer deletes the 3D models saved for use without internet (caches starting "medvr-").
 
 ## Stage 84c: the download retries and names what failed (2026-11-10)
@@ -5687,7 +5687,7 @@ Owner saw "6 files did not download" on the first try, with no way to tell which
 ## Stage 85: the name is Ossevia, a new headline, and "Make 3D-ready" is switched off (2026-11-10)
 
 Owner: drop "Study" from the name; headline about Anatomy, Biomechanics, Kinesiology, Neurology, Cardiorespiratory, Electrophysical agents and Clinical rehabilitation; and asked whether "Make 3D-ready" is still needed (it is not: the lab links any note to 3D by itself, on the device, with no AI).
-- Every name people see now says "Ossevia" (landing, sign-in, dashboard, lab strip, plan and billing, live lecture pages, offline page, Varsitor's links to it, the home-screen app name). The admin cost page still says "Ossevia Study (people with no institution)" to tell it from Varsitor's own customers. Code comments and internal names (StudyApp, /study, study mode) are unchanged.
+- Every name people see now says "Ossevia" (landing, sign-in, dashboard, lab strip, plan and billing, live lecture pages, offline page, Campusa's links to it, the home-screen app name). The admin cost page still says "Ossevia Study (people with no institution)" to tell it from Campusa's own customers. Code comments and internal names (StudyApp, /study, study mode) are unchanged.
 - Landing headline: "The 3D lab for rehabilitation sciences." with the seven subjects as a line under it. Physiology and Dissection stay "coming next" where they were.
 - "Make 3D-ready" is off, not deleted: one switch, MAKE_3D_READY in lib/prepareMode.js (false). Hidden: the button in lecturers' notes, the landing card, "Step 2" wording, the 10-a-month line in the Lecturer plan, the trial wording, the top-up box, two FAQ answers, the monthly-conversions line on both plan pages and the AI conversions / top-up card in the lecturer's billing page. Server routes, pricing config and saved links in old lesson files are untouched, so it can be brought back by changing the switch and the landing text.
 - Lecturer price ($12) unchanged; it now covers live lectures, lesson files and the original-file download.
@@ -5695,7 +5695,7 @@ Owner: drop "Study" from the name; headline about Anatomy, Biomechanics, Kinesio
 ## Stage 86: new Ossevia logo, a ring (the O) with a cross inside (2026-11-10)
 
 Owner asked for a new logo with a cross; chose option C of three. It replaces the cube-and-orbit mark: the letter O as a ring (teal, with a short gold arc) around a white cross, on the dark tile.
-- Files: client/public/medvr-mark.svg (the landing, dashboard and plan pages, and the browser tab icon on the Ossevia site), medvr-mark-192.png and medvr-mark-512.png (home-screen icon and install). Varsitor's own icons are unchanged.
+- Files: client/public/medvr-mark.svg (the landing, dashboard and plan pages, and the browser tab icon on the Ossevia site), medvr-mark-192.png and medvr-mark-512.png (home-screen icon and install). Campusa's own icons are unchanged.
 - Colours are teal, gold and white only. A red cross on white is the Red Cross emblem, protected in law in many countries, so red is not used.
 - Not changed: the link-preview picture medvr-og.jpg (shown when the address is shared) still has the old look; it needs a new picture made from the lab.
 
@@ -5721,11 +5721,11 @@ Owner: let lecturers have as many students as they pay for; plans by Study only 
 - The limits come from the plan the lecturer pays for (best of their running paid plans): students per lecture, live hours a month, and "no live lectures" for Study. The free trial: 30 students, 2 live hours. The earlier single $12 "lecturer" plan and admin grants keep 50 students and 12 hours a month. This replaces the Stage 87 numbers (50 students, 12 hours, the STUDY_LIVE_MAX_STUDENTS and STUDY_LIVE_HOURS_PER_MONTH settings); STUDY_LIVE_TRIAL_HOURS still sets the trial hours.
 - A lecturer on Study who tries to start a live lecture sees "Your plan does not include live lectures. Choose a Live plan..." with a link to the plan page; the dashboard shows hours left and the student limit.
 - Checkout: an Ossevia lecturer sends the plan they chose (server defaults to Lecturer Study if none); the plan page has a radio list of the four lecturer plans. The landing page shows five plans (Student plus the four) and a new FAQ answer "Which lecturer plan do I need?".
-- Not done: moving between plans is not prorated (a new plan is paid in full and both run; the live limits use the best one); Varsitor's own staff plans and institution plans are unchanged; the cost table from Stage 87 still shows live cost per lecturer so each plan's margin can be watched.
+- Not done: moving between plans is not prorated (a new plan is paid in full and both run; the live limits use the best one); Campusa's own staff plans and institution plans are unchanged; the cost table from Stage 87 still shows live cost per lecturer so each plan's margin can be watched.
 
 ## Stage 89: link previews say Ossevia, and live lecture links get a card like meeting links (2026-11-10)
 
-Owner: the preview shown when the Ossevia address is shared must be smooth and say Ossevia, not MedVR, "just like Varsitor meeting" (the card a /meet/ link shows).
+Owner: the preview shown when the Ossevia address is shared must be smooth and say Ossevia, not MedVR, "just like Campusa meeting" (the card a /meet/ link shows).
 - The Ossevia address now shares as "Ossevia: the 3D lab for rehabilitation sciences" with a new picture (public/ossevia-og.jpg: the ring-and-cross logo, the name, the seven subjects). The home-screen label on phones is "Ossevia". The picture has a new file name so WhatsApp and others fetch it again instead of showing the old cached MedVR card (they may still show the old card for a while for links already shared).
 - A live lecture link (/live/CODE) now has a preview card of its own, built like the meeting one: a Vercel function (client/api/share-live.js) answers WhatsApp, Telegram, Facebook, LinkedIn and similar crawlers (vercel.json rewrite by user agent) with the lecture's title and "Hosted by <lecturer>", a "Live lecture / Join on Ossevia" picture (public/ossevia-live-og.jpg), or "This lecture has ended" afterwards. People still get the normal app. The server gives the function only the title, the lecturer's name and whether it ended (GET /api/share/live/:code, public, always 200).
 - The address itself (divinetech-medvr.vercel.app) cannot be changed from code. In Vercel the project can be renamed (Settings, General) or a domain such as ossevia.com added (Settings, Domains); then set VITE_SITE_URL on the Study project to the new address so the preview tags point to it.
@@ -5743,7 +5743,7 @@ Owner checked the Institutions table (DUFUHS 1,090 meeting minutes = $0.55, CHUR
 ## Stage 92 — Free-trial count for the platform admin
 - New read-only card "Free trials of Ossevia" at the top of the platform admin's Ossevia access tab. Route: GET /platform-admin/trials.
 - It counts person entitlements marked 'trial': running now (students and lecturers), ending within 3 days, paused (an institution or department covers the person, so the clock waits), started in the last 7 days, and ended (with how many of those now have a paid or granted plan).
-- Varsitor itself has no free trial in the code, so the card says so and counts only Ossevia.
+- Campusa itself has no free trial in the code, so the card says so and counts only Ossevia.
 - Changes no data and no rules.
 
 ## Stage 93 — Ossevia validation study: apply, consent and access
@@ -5810,7 +5810,7 @@ Owner checked the Institutions table (DUFUHS 1,090 meeting minutes = $0.55, CHUR
 ## Stage 98: phones pick up new versions; every imaging finding visible and pointed at (owner, 12 Nov)
 - **Why**: the owner's phone kept showing the old 3D lab shelves after Stage 97 while the laptop had the new ones, and she asked whether the chest X-ray's "left pleural effusion" really showed it. It did not, and a check of all 27 imaging findings found 9 more that could not be seen or did not change the picture at all.
 - **Phones (cause)**: Vercel built every stage correctly. When the app is hidden, the waiting version is switched on and the page asked to reload; a phone freezes a hidden page, so that reload could be lost. The old page stayed in front with the new version installed underneath it, and the app then believed it was up to date, so it never reloaded (a full close of the app, or `/reset-cache.html`, was the only way out).
-- **Phones (fix)**: each build stamps an id into the code and writes the same id to `/version.json` (`vite.config.js`, `src/lib/appVersion.js`; the file is not pre-cached). A page compares the two when it opens and whenever it comes back on the screen. If the server's is newer: on a page other than an exam, a lecture (Varsitor) or the 3D lab and a live lecture (Ossevia Study), with nobody typing, the newest version loads at once; otherwise a bar offers it ("A new version of Ossevia is ready", now also in the Study lab). At most one such reload per two minutes per tab, so a half-published server cannot loop a page. The 3D models and lab saved for use without internet (`medvr-*` caches), sign-ins and saved answers are kept. Varsitor also loads the new version as soon as the person moves to another page.
+- **Phones (fix)**: each build stamps an id into the code and writes the same id to `/version.json` (`vite.config.js`, `src/lib/appVersion.js`; the file is not pre-cached). A page compares the two when it opens and whenever it comes back on the screen. If the server's is newer: on a page other than an exam, a lecture (Campusa) or the 3D lab and a live lecture (Ossevia Study), with nobody typing, the newest version loads at once; otherwise a bar offers it ("A new version of Ossevia is ready", now also in the Study lab). At most one such reload per two minutes per tab, so a half-published server cannot loop a page. The 3D models and lab saved for use without internet (`medvr-*` caches), sign-ins and saved answers are kept. Campusa also loads the new version as soon as the person moves to another page.
 - **Version stamp**: the 3D lab header shows when this version was built ("v. 12 Nov, 07:52", in the viewer's own time; the full id on hover), so a phone that is behind can be spotted at a glance.
 - **X-ray findings** (each checked side by side with the normal picture, large):
   - Chest picture: the lung fields were mid-grey (the darkest greys now go black at 42% instead of 30%), so changes in the lungs barely showed. Pleural effusion: the left lung was raised 5.5 cm only at its deepest point, behind the diaphragm, which a PA film sees through the abdomen; now the fluid fills the lowest third of the left chest and climbs the side wall in a curve (the meniscus). Lower and middle lobe pneumonia and the enlarged heart now stand out against the darker lungs.
@@ -5944,15 +5944,15 @@ Owner checked the Institutions table (DUFUHS 1,090 meeting minutes = $0.55, CHUR
 - **Limits**: the right limbs only; no examiner's hands or fingers; the hop is a simple arc of the leg; no brain tissue, bleeding or swelling; no skinfold equations.
 - **Files**: `core/kineScreen.ts` (new), `packs/kinesiologyPack.ts`, `packs/kinesiologyClinical.ts`, `DECISIONS.md`.
 
-## Fix: Ossevia without internet inside Varsitor, for students and lecturers (owner, 12 Nov)
-- **Why**: the "Use without internet" page, the downloads and the 7-day offline pass (stage 84) were only on the Ossevia Study site. Inside Varsitor the student lab and the lecturer's Prepare lectures had no way to save the lab, and the student lab let anyone in with no internet for ever (no pass check).
-- **New page** `/student/offline` and `/staff/offline` (`pages/VarsitorOffline.jsx`): the same download panel as Ossevia Study (whole lab or chosen regions, saved or not per region, remove, progress, stop, room check), with the pass kept for this kind of sign-in. The lab's "Open the 3D lab" button now goes to the right lab for the person (`OfflinePanel` takes `labTo`).
+## Fix: Ossevia without internet inside Campusa, for students and lecturers (owner, 12 Nov)
+- **Why**: the "Use without internet" page, the downloads and the 7-day offline pass (stage 84) were only on the Ossevia Study site. Inside Campusa the student lab and the lecturer's Prepare lectures had no way to save the lab, and the student lab let anyone in with no internet for ever (no pass check).
+- **New page** `/student/offline` and `/staff/offline` (`pages/CampusaOffline.jsx`): the same download panel as Ossevia Study (whole lab or chosen regions, saved or not per region, remove, progress, stop, room check), with the pass kept for this kind of sign-in. The lab's "Open the 3D lab" button now goes to the right lab for the person (`OfflinePanel` takes `labTo`).
 - **Where it is**: a "Use without internet" button in the student portal header, "Ossevia without internet" in the lecturer menu under Teaching, and a "Use without internet" button in the strip under the lab (Prepare lectures and the student's Ossevia lab).
 - **In the lab strip**: an "Offline" mark when there is no internet, how many days of offline use are left (amber from 2 days), and, if a lesson's models were not downloaded, a notice that says so and points to the download page (instead of an empty 3D area).
 - **Student lab offline**: with no internet the 7-day pass decides, as for lecturers and Ossevia Study; a device that never connected, or whose 7 days have run out, sees "Connect to the internet to continue" (notes stay safe). A server hiccup with internet still lets people in.
 - **Unchanged**: live lectures need internet; exams need internet; the server, the plan and device checks; no new files are downloadable (the pass and the files live in this browser only).
 - **Checked here**: every changed file parses (esbuild). **Not checked here**: `npm run build`, running the app, the service worker and the downloads in a browser with the network off, a phone. Please test: sign in as a student online, open Use without internet, download, switch the network off, open the Ossevia lab.
-- **Files**: `App.jsx`, `pages/VarsitorOffline.jsx` (new), `pages/StudentLab.jsx`, `pages/StudentPortal.jsx`, `pages/PrepareLecture.jsx`, `components/PrepareLab.jsx`, `components/OfflinePanel.jsx`, `components/StaffNav.jsx`, `DECISIONS.md`.
+- **Files**: `App.jsx`, `pages/CampusaOffline.jsx` (new), `pages/StudentLab.jsx`, `pages/StudentPortal.jsx`, `pages/PrepareLecture.jsx`, `components/PrepareLab.jsx`, `components/OfflinePanel.jsx`, `components/StaffNav.jsx`, `DECISIONS.md`.
 
 ## Stage 106: orthopaedics on the real bones (owner, 12 Nov)
 - **Why**: the owner asked for the musculoskeletal stages. Much already existed (fracture healing, hip and knee replacement precautions and range, wrist and hip fractures, scoliosis and its bracing, X-ray reading), so this stage adds only what was missing: the types of break, the parts of an implant, dislocations, and osteoporosis. Scoliosis was not repeated.
@@ -6052,7 +6052,7 @@ Owner checked the Institutions table (DUFUHS 1,090 meeting minutes = $0.55, CHUR
 - **Change**: in the lab's note strip (lecturers only): "Check this note" sends each sentence of the page with its underlined parts and what each opens to Claude, which only reports the ones that look clearly wrong or unrelated (nothing in the note or the views is changed). "Not useful" appears after a tap: it reports that tap. Both go into one list in Platform admin > "Note tapping reports", where the matching rules are fixed from, then the row is marked Done.
 - **Cost and limits**: one Claude call per check (the existing AI key and model, `MEDVR_AI_MODEL`), up to 50 sentences each, 12 checks per lecturer per hour, usage recorded as `note_check`. It does not use the Make 3D-ready conversion credits. Claude's answer is cleaned: only sentences and underlined parts that were really sent can be flagged.
 - **Tap time is unchanged**: the fixed rules still decide what opens, so taps stay instant, offline-capable and the same every day.
-- **Not covered**: Ossevia Study lecturers (a different sign-in); only Varsitor staff in the lab. Sentences with no underline are not checked (no "missed" detection yet).
+- **Not covered**: Ossevia Study lecturers (a different sign-in); only Campusa staff in the lab. Sentences with no underline are not checked (no "missed" detection yet).
 - **Files**: `server/src/routes/medvrNoteCheck.js` (new), `server/src/index.js`, `client/src/lib/noteCheckApi.js` (new), `client/src/components/TapReportsPanel.jsx` (new), `client/src/components/MedvrAccessPanel.jsx`, `client/src/components/MedVRLab.jsx`, `DECISIONS.md`. The table `medvr_tap_reports` is created automatically.
 - **Not checked here**: a live run with the Claude key and a real note.
 ## Note tapping round 2: audit of PST 312 (owner, 12 Nov)
@@ -6066,7 +6066,7 @@ Owner checked the Institutions table (DUFUHS 1,090 meeting minutes = $0.55, CHUR
 - **Why**: pressing "Check this note" showed only "Internal error". The server's generic error handler hides the message of any 5xx error, so a missing AI key (503) or an AI service error (502) looked like a crash.
 - **Change**: the note-check route now answers with its own message (for example "The AI service is not set up yet."), and for a platform admin adds a short technical detail. The client shows both. A failure to create the report table on "Not useful" is answered the same way.
 - **Files**: `server/src/routes/medvrNoteCheck.js`, `client/src/lib/noteCheckApi.js`, `DECISIONS.md`.
-- **Likely cause to confirm**: `ANTHROPIC_API_KEY` (and optionally `MEDVR_AI_MODEL`) is set on the Ossevia Study server for Make 3D-ready but may not be set on the main Varsitor server, which now runs "Check this note".
+- **Likely cause to confirm**: `ANTHROPIC_API_KEY` (and optionally `MEDVR_AI_MODEL`) is set on the Ossevia Study server for Make 3D-ready but may not be set on the main Campusa server, which now runs "Check this note".
 ## Tap reports: download and archive (owner, 13 Nov)
 - **Why**: the owner needs the report list as a file to read or send to Claude, and a way to tidy it without losing history.
 - **Change**: a "Download CSV" button (opens in Excel; cells starting with = + - @ are neutralised) and an "Include finished" tick. "Done" now sets `done_at` instead of deleting. Reports older than 90 days are removed automatically.
@@ -6074,19 +6074,19 @@ Owner checked the Institutions table (DUFUHS 1,090 meeting minutes = $0.55, CHUR
 - **Files**: `server/src/routes/medvrNoteCheck.js`, `client/src/components/TapReportsPanel.jsx`, `DECISIONS.md`.
 - **Not built yet**: a privacy line on the Not useful / Check this note buttons; grouping duplicate reports; a confidence score for tapping.
 ## Keep the free database awake (owner, 13 Nov)
-- **Why**: the free Supabase project pauses after about a week without activity, which would take Varsitor and Ossevia down until someone un-pauses it by hand.
+- **Why**: the free Supabase project pauses after about a week without activity, which would take Campusa and Ossevia down until someone un-pauses it by hand.
 - **Change**: a scheduled GitHub job (`.github/workflows/keepalive.yml`) calls the health addresses four times a day. Both servers' `/api/health` now run `SELECT 1` against the database (the Ossevia server's did not before). The addresses are set in the repository variable `KEEPALIVE_URLS`, not in the code.
 - **Limits**: this keeps the database from pausing. It does not stop Render's free servers sleeping after 15 minutes, so the first visitor after a quiet spell still waits 30 to 60 seconds; a 10-minute ping from cron-job.org (see DEPLOYMENT.md) fixes that. If a project stays paused longer than the provider's restore window, the data may not come back, so keep backups.
 - **Files**: `server/src/study.js`, `.github/workflows/keepalive.yml`, `DECISIONS.md`.
 ## Hide the Ossevia site from search engines (owner, 13 Nov)
 - **Why**: before a patent filing and while the pilot runs, the owner wants the Ossevia site (divinetech-medvr.vercel.app) kept out of search results.
-- **Change**: the Ossevia build (VITE_APP_MODE=study) now has a `noindex, nofollow, noarchive` robots tag and a `robots.txt` that disallows everything; `client/vercel.json` adds an `X-Robots-Tag: noindex, nofollow, noarchive` header for that host only. The Varsitor site is unchanged. Sign-in, invitations and shared links still work.
+- **Change**: the Ossevia build (VITE_APP_MODE=study) now has a `noindex, nofollow, noarchive` robots tag and a `robots.txt` that disallows everything; `client/vercel.json` adds an `X-Robots-Tag: noindex, nofollow, noarchive` header for that host only. The Campusa site is unchanged. Sign-in, invitations and shared links still work.
 - **Limits**: this asks well-behaved search engines not to list the site. It does not make it private: anyone with the address can open the start page. A password or invitation-only sign-up would be the stronger step. If the site later gets its own domain, add that host to `vercel.json`.
 - **Files**: `client/vite.config.js`, `client/vercel.json`, `DECISIONS.md`.
 - **Name check (separate)**: a company called OSSEVIA (ossevia.com, "Medical Engineering Services", page under construction, © 2026) exists. A trade mark clearance search is needed before filing Ossevia as a trade mark.
 ## Ossevia accounts page for the platform admin (owner, 13 Nov)
 - **Why**: the owner needs to see who is using Ossevia, from where, and whether they are on trial or subscribed, without querying the database.
-- **What the page shows**: name, email, role, optional country, institution, status (Not confirmed, Trial, Trial ended, Subscribed, Granted), days left, last sign-in, sign-up date, device count and lectures hosted. Totals by status and country, new and active in the last 7 days. Search and status filter, plus a CSV download. It is in the Varsitor platform-admin area (Ossevia access panel) and both routes are platform-admin only.
+- **What the page shows**: name, email, role, optional country, institution, status (Not confirmed, Trial, Trial ended, Subscribed, Granted), days left, last sign-in, sign-up date, device count and lectures hosted. Totals by status and country, new and active in the last 7 days. Search and status filter, plus a CSV download. It is in the Campusa platform-admin area (Ossevia access panel) and both routes are platform-admin only.
 - **What it never shows**: notes, concept packs, lecture content or anything a person studied. Account facts only.
 - **Country**: an optional field on the Ossevia sign-up form with a plain notice of what the team can see. Accounts made before this change show no country. It is not detected from the IP address on purpose.
 - **Privacy**: personal data of Nigerian and other users (NDPA 2023). The sign-up notice states what is visible. Do not share the CSV outside the team.
@@ -6107,7 +6107,7 @@ Owner checked the Institutions table (DUFUHS 1,090 meeting minutes = $0.55, CHUR
 ## 2026-11-15 — Ossevia pilot for lecturers (no camera)
 
 - The platform admin can name lecturers in an institution's Ossevia pilot (Platform admin > 3D lab pilot > Lecturers in the pilot), by email address. While Ossevia is closed to that institution's staff, only these lecturers can open it; when it is open to staff, everyone gets in as before and the list changes nothing.
-- Everything else is the student pilot's: the pilot must be switched on and the impact assessment confirmed; the same privacy settings, start, switch off and end; a consent screen first (its own lecturer text, editable); Leave the pilot at any time; the invitation as a notice in Varsitor and/or an email, with one automatic reminder after 3 days; the pilot survey (when the survey is also for staff), on the same timing rule; the pilot log; a "Why can't this lecturer open it?" check.
+- Everything else is the student pilot's: the pilot must be switched on and the impact assessment confirmed; the same privacy settings, start, switch off and end; a consent screen first (its own lecturer text, editable); Leave the pilot at any time; the invitation as a notice in Campusa and/or an email, with one automatic reminder after 3 days; the pilot survey (when the survey is also for staff), on the same timing rule; the pilot log; a "Why can't this lecturer open it?" check.
 - No camera check for lecturers, so there is no pause or unblock for them.
 - Ending the pilot takes the lecturers out too. A student pilot running at the same institution does not affect staff access.
 - New table medvr_pilot_staff and columns medvr_pilot_events.staff_id / staff_email, created by the server on first use (no migration needed).
@@ -6128,7 +6128,7 @@ Owner checked the Institutions table (DUFUHS 1,090 meeting minutes = $0.55, CHUR
 
 ## 2026-11-15 - Meetings v2 stage A1: student meetings, invites, branding, open floor, safeguards
 
-- Plan: "Varsitor Meetings v2 - Revised Build Plan" (owner accepted all decisions on 15 Nov 2026). Audio only; video later.
+- Plan: "Campusa Meetings v2 - Revised Build Plan" (owner accepted all decisions on 15 Nov 2026). Audio only; video later.
 - Students can start meetings (60 minutes, 50 people, institution only, no guest link); "Meetings" button in the student portal (/student/meetings).
 - Hosts invite people within one institution: staff may invite any staff or student, by name or as a group (my department's staff, all staff, a course, my department's students by level, all students; big groups ask to confirm the count). Students may invite students (one by one, classmates on a course, department by level) and staff one at a time. Invited people see the meeting in their list and join it; ringing is stage A2.
 - Branding: institution logo and short name - "DUFUHS Staff Meeting" (staff host, only staff invited) or "DUFUHS Meeting" (any student involved), the host's title under it; the department brand (The Church) still wins.
@@ -6142,7 +6142,7 @@ Owner checked the Institutions table (DUFUHS 1,090 meeting minutes = $0.55, CHUR
 
 ## 2026-11-15 - Meetings v2 stage A2: ringing, reminders, call hours, field-test log
 
-- Plan: "Varsitor Meetings v2 - Revised Build Plan", stage A2. Audio only.
+- Plan: "Campusa Meetings v2 - Revised Build Plan", stage A2. Audio only.
 - Ringing: when a meeting is running, people invited to it are rung at once; a planned meeting rings its invited people when the host starts it. The call screen (components/MeetingRingWatcher.jsx, on every page for signed-in staff and students) shows the institution logo, "DUFUHS Meeting" / "DUFUHS Staff Meeting", the caller and Accept / Decline, rings and vibrates for 30 seconds. The phone notification has Accept and Decline (Decline is a signed link, so no page opens). No answer in 30 seconds = missed: a "Missed call" note with Join stays for a day.
 - Busy: a page in a live lecture, an exam or another meeting tells the server the person is busy (meeting_presence, 45 seconds), so they are not rung and get a missed-call note instead. No ring sound on exam pages.
 - The host sees Ringing / Accepted / Declined / Missed / Busy for each person, live, with Ring again (one person or everyone not here; at most 5 rings per person, 3 for a student host). The host can invite and ring from inside the room too.
@@ -6158,8 +6158,8 @@ Owner checked the Institutions table (DUFUHS 1,090 meeting minutes = $0.55, CHUR
 
 ## 2026-11-15 - Meetings v2 stage B: messages and voice notes that get through when the sound does not
 
-- Plan: "Varsitor Meetings v2 - Revised Build Plan", stage B.
-- The room's Messages box becomes "Messages and voice notes" (components/MeetingNotes.jsx). Messages and voice notes go through the Varsitor server (routes/meetingNotes.js), not the sound connection, so they still arrive when the sound breaks up. It also shows on the "Reconnecting" and "Could not connect" screens.
+- Plan: "Campusa Meetings v2 - Revised Build Plan", stage B.
+- The room's Messages box becomes "Messages and voice notes" (components/MeetingNotes.jsx). Messages and voice notes go through the Campusa server (routes/meetingNotes.js), not the sound connection, so they still arrive when the sound breaks up. It also shows on the "Reconnecting" and "Could not connect" screens.
 - Offline: anything sent while the phone has no internet waits on the phone (IndexedDB, kept even if the page is closed and reopened) and sends itself when the internet is back. Each note carries its own id, so one sent twice is kept once.
 - Voice notes: up to 60 seconds, recorded at low quality (about 16 kbps, about 120 KB a minute) and played only when tapped, to save data. A meeting holds up to 20 MB of voice notes; typing still works when that is full.
 - Everyone in the meeting, guests included, can use it; the room key proves who they are. The sender or the host / a co-host can delete a note.
@@ -6174,7 +6174,7 @@ Owner checked the Institutions table (DUFUHS 1,090 meeting minutes = $0.55, CHUR
 ## 2026-11-15 - Meetings: an expired sign-in on a device no longer blocks joining
 
 - Since stage A1 the meeting page joins a signed-in student automatically (as it does staff). A phone with an old, expired sign-in saved therefore stopped at "Your session has expired - sign in again" instead of showing the guest form.
-- Now (pages/MeetingRoom.jsx): if the automatic join is refused as expired, the page forgets that sign-in and shows the guest form with "Your Varsitor sign-in on this device had expired. Sign in again to join as yourself, or join as a guest below." (or joins with the other sign-in, if the device has one).
+- Now (pages/MeetingRoom.jsx): if the automatic join is refused as expired, the page forgets that sign-in and shows the guest form with "Your Campusa sign-in on this device had expired. Sign in again to join as yourself, or join as a guest below." (or joins with the other sign-in, if the device has one).
 - The incoming-call checker (components/MeetingRingWatcher.jsx) stops asking the server with an expired sign-in until the person signs in again. lib/meetingsApi.js errors now carry the HTTP status.
 
 
@@ -6186,7 +6186,7 @@ Owner checked the Institutions table (DUFUHS 1,090 meeting minutes = $0.55, CHUR
 
 ## 2026-11-15 - Meetings v2 stage C: automatic low-data switching from measured loss and delay
 
-- Plan: "Varsitor Meetings v2 - Revised Build Plan", stage C (the last stage; video calls later).
+- Plan: "Campusa Meetings v2 - Revised Build Plan", stage C (the last stage; video calls later).
 - Every 5 seconds the room measures the person's connection: sound packets lost on the way (sending and receiving), round-trip delay and LiveKit's connection quality.
 - Steps: normal (24 kbps speech, 48 kbps music) -> low (12 / 24) -> extra-low (8 / 12, new). Down a step after two bad readings (loss 8% or more, delay 700 ms or more, or quality poor) or one very bad reading (loss 20%, delay 1200 ms, or quality lost); at least 10 s between two steps down. Up a step after 30 s of good readings (loss under 3%, delay under 400 ms); if it has to come straight back down within a minute, it waits twice as long next time (up to 2 minutes).
 - The rate is changed in place on the microphone's sender (no re-sending, no gap in the sound). The Low-data button still works: on, the voice stays at low or below; off, back to normal at once.
@@ -6481,7 +6481,7 @@ The public licence file (client/public/medvr/MODELS-LICENCE.txt) said several ad
 
 - Why (Uchay): after uploading a Word file she still got a .txt. The server keeps Word files correctly (checked with a real .docx through the file check and the text extraction); the lecturer's own "Download notes" button in Classroom still gave the plain text, and an old copy of the app on a phone does too.
 - Classroom: with uploaded files, "Download notes" downloads the files as uploaded; the plain text has its own button "Quiz text (.txt)". Each listed file says "students download this file as it is".
-- Server: when a lecture has uploaded files, the old text download for students answers "Reload Varsitor ... to download the notes exactly as your lecturer uploaded them" instead of a .txt.
+- Server: when a lecture has uploaded files, the old text download for students answers "Reload Campusa ... to download the notes exactly as your lecturer uploaded them" instead of a .txt.
 - Tested: 22 server checks, a real Vite build.
 
 
@@ -6520,7 +6520,7 @@ The public licence file (client/public/medvr/MODELS-LICENCE.txt) said several ad
 
 ## 2026-11-17 - Phones: back to the page you were on
 
-- Why (Uchay): on her Android phone (installed app), leaving Varsitor and coming back started again at the dashboard. The phone closes the app in the background; it reopens at /app, which sent everyone to their dashboard.
+- Why (Uchay): on her Android phone (installed app), leaving Campusa and coming back started again at the dashboard. The phone closes the app in the background; it reopens at /app, which sent everyone to their dashboard.
 - Each page you open (with its tab, e.g. ?tab=past) is noted on the device, one for staff and one for students, with who was signed in. /app goes back there if it was within 12 hours and the same person is signed in; otherwise the dashboard as before.
 - Never remembered: sign-in and password pages, exams (they keep their own resume rules), the exam builder.
 - A meeting or live lecture is never rejoined by itself: you land on Meetings / Classroom / your courses with a bar "You were in ... when the app closed. Rejoin".
@@ -6530,7 +6530,7 @@ The public licence file (client/public/medvr/MODELS-LICENCE.txt) said several ad
 ## 2026-11-17 - Department Documents: zip files, folder upload, bulk move
 
 - Why (Uchay): zip files were refused, folders could not be uploaded, and files could only be moved one at a time.
-- Zip files allowed in department Documents (up to 20 MB, like other documents); kept as uploaded, never unpacked by Varsitor. Programs are still refused.
+- Zip files allowed in department Documents (up to 20 MB, like other documents); kept as uploaded, never unpacked by Campusa. Programs are still refused.
 - Upload a folder: a button, and folders can be dragged in from the computer. The folder and its subfolders are made here (an existing one with the same name is used) and each file goes into its place, with "Uploading N of M"; files that fail are listed, the rest still upload. Thumbs.db, .DS_Store, desktop.ini and Office "~$" lock files are skipped.
 - Bulk: tickboxes on files and "tick all"; a bar with Move to..., Download (one after another) and Remove (HOD only), and Clear. Dragging a ticked file onto a folder moves all ticked files. Files the person may not move are skipped and reported. Each move, download and removal goes through the same checks and Activity log as before.
 - Tested: the file check with a real zip (as application/zip and as octet-stream), a .docx and a program; in Chrome, uploading a folder with a subfolder, ticking and moving three files (the one the person may not move skipped), and dragging two ticked files onto a folder. A real Vite build.
@@ -6550,8 +6550,8 @@ The public licence file (client/public/medvr/MODELS-LICENCE.txt) said several ad
 
 - From two field logs Uchay sent (16 Nov). E39SRSHT (10 people, 45 min): no heard loss for anyone and no low-data flip-flopping (the sound fixes work); reconnects only on 3G; noise removal was off for 6 of 10 because phones start in low-data mode. K4SQ6BFZ (2 people): after a reconnect one phone's quality went "poor"/"lost" in turns for 45 minutes without ever disconnecting, so nothing reacted.
 - Noise removal: on by default in low-data mode too (it adds no call data, only a one-time ~2 MB download); off by default only when the browser is set to save data. Anyone can still switch it.
-- Stuck connection (lib/meetingNet.js connectionStuck): while the page is on screen, if the last 30 s were never better than "poor" and "lost" came at least once, Varsitor reconnects in full and turns the mic back on if it was on, with a short note. At most once every 2 minutes and 3 times in 15 minutes; after that it gives advice (better signal, Wi-Fi/mobile data, low-data mode) instead.
-- Phones: back on screen after more than 15 s in the background, a note says the phone may have paused the sound (keep Varsitor open); if the connection is poor or lost then, it reconnects.
+- Stuck connection (lib/meetingNet.js connectionStuck): while the page is on screen, if the last 30 s were never better than "poor" and "lost" came at least once, Campusa reconnects in full and turns the mic back on if it was on, with a short note. At most once every 2 minutes and 3 times in 15 minutes; after that it gives advice (better signal, Wi-Fi/mobile data, low-data mode) instead.
+- Phones: back on screen after more than 15 s in the background, a note says the phone may have paused the sound (keep Campusa open); if the connection is poor or lost then, it reconnects.
 - Replayed on both logs: the stuck phone would have been reconnected about a minute in; nobody in the 10-person meeting (3G users included) would have been. A real Vite build; meetingNet tests pass.
 
 
@@ -6596,7 +6596,7 @@ The public licence file (client/public/medvr/MODELS-LICENCE.txt) said several ad
 
 ## 2026-11-17 - Nigeria only, plain front page, hidden from search engines
 
-- Owner's choice: offer Varsitor only to institutions in Nigeria for now (lowest patent and legal exposure while growing).
+- Owner's choice: offer Campusa only to institutions in Nigeria for now (lowest patent and legal exposure while growing).
 - institutions.country (added on first use, existing institutions become NG). The platform admin's "New institution" form shows Country: Nigeria; the server refuses any other country (ALLOWED_COUNTRIES in routes/platformAdmin.js, widen later). An email domain not ending in .ng needs a second confirmation.
 - The front page (/) is now a plain sign-in door (pages/FrontDoor.jsx): Staff sign in, Student sign in, Join with a code (exam, lecture, meeting), "Available to institutions in Nigeria", Terms. No feature descriptions. The old marketing page (pages/Home.jsx) stays in the code but is not shown.
 - /terms: a plain first version of the terms of use (Nigeria only, Nigerian law, NDPA 2023). For the owner's lawyer to check; put the registered business name in OPERATOR in pages/Terms.jsx.
@@ -6607,7 +6607,7 @@ The public licence file (client/public/medvr/MODELS-LICENCE.txt) said several ad
 
 ## 2026-11-17 - Ossevia: Nigeria and South Africa only
 
-- Owner's choice: the standalone Ossevia site is offered in Nigeria and South Africa (no patent covering Ossevia was found for either in the online pre-search; the Nigerian Registry check and a South African register search are still to do). Ossevia inside Varsitor follows Varsitor (Nigeria only).
+- Owner's choice: the standalone Ossevia site is offered in Nigeria and South Africa (no patent covering Ossevia was found for either in the online pre-search; the Nigerian Registry check and a South African register search are still to do). Ossevia inside Campusa follows Campusa (Nigeria only).
 - Sign-up: Country is now required, a choice of Nigeria or South Africa; the server refuses anything else (OSS_COUNTRIES in routes/studyAuth.js). Self-declared; card payments in naira and rand will back it up.
 - Landing page footer: "Available in Nigeria and South Africa · Terms · Credits". /terms on the Ossevia site shows the Ossevia version of the terms (operator DivineTech, NDPA 2023 and POPIA 2013); for the owner's lawyer to check.
 - Unchanged: existing accounts, students joining a live lecture by link or code, pilot and study invitations.
@@ -6655,7 +6655,7 @@ The public licence file (client/public/medvr/MODELS-LICENCE.txt) said several ad
 ## 2026-11-23 - My account > Tools, with Kraist PDF Editor download
 
 - New page Tools under My account in the staff and student side menus (/staff/tools, /student/tools). One card per tool; first card: Kraist PDF Editor. Badge from the person's subscription (feature "pdf"): "Included in your plan" or "Not on your plan" (with a link to Subscription).
-- Owner's choice: no Chrome Web Store for now (no money for the developer fee). Kraist is downloaded from Varsitor (client/public/downloads/kraist-pdf-editor-1.8.0.zip, files at the top of the zip) and installed with Developer mode and Load unpacked; seven numbered steps on the page. No PowerShell; installing works offline once downloaded; signing in needs internet once, then 7 days offline. Store buttons appear when an address is put in KRAIST.chromeStore / KRAIST.edgeStore in pages/Tools.jsx (Edge Add-ons is free).
+- Owner's choice: no Chrome Web Store for now (no money for the developer fee). Kraist is downloaded from Campusa (client/public/downloads/kraist-pdf-editor-1.8.0.zip, files at the top of the zip) and installed with Developer mode and Load unpacked; seven numbered steps on the page. No PowerShell; installing works offline once downloaded; signing in needs internet once, then 7 days offline. Store buttons appear when an address is put in KRAIST.chromeStore / KRAIST.edgeStore in pages/Tools.jsx (Edge Add-ons is free).
 - Updates: extract the new version into the same folder and reload; a different folder counts as a new install (signatures and sign-in would not carry over).
 - The service worker never answers /downloads/ with the app page (navigateFallbackDenylist), and the zip is not pre-cached.
 - New Kraist version: build the zip from the Kraist project (files at the top), put it in client/public/downloads, and change KRAIST.version and KRAIST.file in pages/Tools.jsx.
@@ -6705,7 +6705,7 @@ The public licence file (client/public/medvr/MODELS-LICENCE.txt) said several ad
 
 - Three looks from the owner's designs: A Academic editorial (forest green sidebar, white top bar, warm paper, serif headlines; default), B Modern SaaS (white sidebar, cool blue, sans headlines), C Immersive learning (owner's choice: dark top bar and sidebar, light content pages; exam, grading, results and forms stay light).
 - lib/theme.js puts data-theme on <html> before the first page draws (remembered in localStorage, then GET /api/ui-theme). themes.css restyles the shared frame: .dash-header (top bar, with initials avatar), .staff-sidebar, page background, .btn.primary, headline font. Page interiors keep their own colours until later stages move them onto the theme settings.
-- Platform admin > Look and feel: make A/B/C the default (platform_settings 'ui_theme'), or preview a look in this browser only. Institution admin > Branding: follow the Varsitor default or pick A/B/C (institutions.ui_theme, owner's choice: institutions can override).
+- Platform admin > Look and feel: make A/B/C the default (platform_settings 'ui_theme'), or preview a look in this browser only. Institution admin > Branding: follow the Campusa default or pick A/B/C (institutions.ui_theme, owner's choice: institutions can override).
 - Next stages: 2 new staff overview and student home; 3 homepage and Ossevia per look; 4 move every page's own colours onto the theme settings.
 
 
@@ -6713,14 +6713,14 @@ The public licence file (client/public/medvr/MODELS-LICENCE.txt) said several ad
 
 - Staff overview (/staff/overview, first page after staff sign-in; "Overview" first in the sidebar): live exams (open now or with someone writing), alerts to review (unresolved flags, 14 days, challenged first), classes today (live lectures + meetings hosted today), student connection (writing students heard in the last 90 s), live monitoring table with Monitor links (/staff?exam=<id>), newest alerts, next up (soonest scheduled meeting or exam). Refreshes every 30 s.
 - Student home (/student/home, first page after student sign-in; "Home" first): continue learning (course last attended, or LIVE NOW), this week (live lectures, exams opening within 7 days not yet submitted, scheduled meetings), course cards with lectures attended out of held, Ossevia, quick access (/student?tab=Courses|Grades|Academic record, Tools).
-- One call each: GET /api/staff/home, GET /api/student/home (routes/home.js). Lectures have no clock time in Varsitor, so they appear only while live. In look C both screens are dark.
+- One call each: GET /api/staff/home, GET /api/student/home (routes/home.js). Lectures have no clock time in Campusa, so they appear only while live. In look C both screens are dark.
 
 
 ## 2026-11-23 - Menu tidy-up
 
 - Owner-approved drawing. Avatar menu (components/AvatarMenu.jsx) in the top bar for staff and students: Security, Subscription, Tools, Tutorials, Sign out. The "My account" sidebar group is gone, and each page's own top-bar "Sign out" button is hidden while the menu is there (matched by its text).
-- Exams is one menu item: Build (/staff/builder), Monitor (/staff), Grade (/staff/grading) become tabs under the top bar (components/SectionTabs.jsx). The exam chosen on any of them is remembered (localStorage varsitor_exam_ctx) and passed as ?exam=. Messages is one item with Messages and Announcements tabs. Old links still work.
-- Staff sidebar groups (Teaching, Communication, My office) fold; remembered in localStorage varsitor_nav_folded; the group holding the open page always shows; a folded group shows its count. "Hide menu" is now an icon button (☰).
+- Exams is one menu item: Build (/staff/builder), Monitor (/staff), Grade (/staff/grading) become tabs under the top bar (components/SectionTabs.jsx). The exam chosen on any of them is remembered (localStorage campusa_exam_ctx) and passed as ?exam=. Messages is one item with Messages and Announcements tabs. Old links still work.
+- Staff sidebar groups (Teaching, Communication, My office) fold; remembered in localStorage campusa_nav_folded; the group holding the open page always shows; a folded group shows its count. "Hide menu" is now an icon button (☰).
 - Staff: about 10 items instead of up to 21; students: 6.
 - Built on the project's own menu files (which use the OsseviaMark logo component); the student home's Ossevia card uses OsseviaMark too.
 
@@ -6736,7 +6736,7 @@ The public licence file (client/public/medvr/MODELS-LICENCE.txt) said several ad
 - Manuscripts are never sent to OpenAI. Checks are fixed rules (lib/journals/checkManuscript.js, reusing the thesis checker's Word reader and reference checks). Fix adds line numbers, sets spacing/font where the journal states them, adds page numbers if none, removes highlighting; same-file fingerprint rule as theses.
 - Impact factor shown only when credited to Clarivate; any other "impact factor" shows a caution.
 - People can edit requirements for their own check and suggest them for everyone; platform admin > Journals approves or rejects, sees this month's spend and sets the monthly cap (default US$20; when reached, new journals wait, saved ones keep working).
-- Author-guide summary PDF and pre-submission certificate (codes MC-…, checked at /verify, public API /api/manuscripts/verify/:code). The certificate says it is from Varsitor, not the journal.
+- Author-guide summary PDF and pre-submission certificate (codes MC-…, checked at /verify, public API /api/manuscripts/verify/:code). The certificate says it is from Campusa, not the journal.
 - Next: package 2 journal finder (topic, indexing, quartile, model, APC filters), package 3 scope fit.
 
 
@@ -6760,7 +6760,7 @@ The public licence file (client/public/medvr/MODELS-LICENCE.txt) said several ad
 - Design: topic, objective, population, then only the follow-up questions the answers need (client/src/lib/planner/design.js, a fixed decision tree: same answers, same design; no AI). Gives the design, reasons tied to the answers, alternatives, weaknesses with fixes, reporting guideline, registration, evidence level and a paragraph in future (proposal) and past (manuscript) tense.
 - Sample size: 19 calculators (means, paired, proportions, ANOVA, non-inferiority/equivalence, prevalence/Cochran with finite population correction, Yamane, estimate a mean, correlation, linear and logistic regression, case-control, cohort, survival, diagnostic accuracy, ICC, factor analysis, cluster design effect, qualitative saturation) plus power for a fixed sample. Working shown, "why each number", write-up, references and reviewer questions. Checked against textbook values and G*Power (ANOVA and regression use the exact noncentral F).
 - The calculator is named Innokoye (owner's choice): every write-up says the calculation was done with Innokoye version 1.0 and the reference list cites it.
-- The work is kept in the browser (localStorage varsitor_study_plan); the server only makes the PDF (routes/planner.js).
+- The work is kept in the browser (localStorage campusa_study_plan); the server only makes the PDF (routes/planner.js).
 
 
 ## 2026-11-23 - Study planner (package 2 of 2): analysis plan

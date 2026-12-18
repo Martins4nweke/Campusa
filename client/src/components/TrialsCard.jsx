@@ -34,7 +34,7 @@ export default function TrialsCard() {
     <section className="card" style={{ padding: 16, ...sm }}>
       <h3 style={{ margin: "0 0 4px", fontSize: 16 }}>Free trials of Ossevia</h3>
       <p className="dash-sub" style={{ margin: "0 0 10px", ...sm }}>
-        People on their one-time free trial of the 3D lab. Varsitor itself has no free trial, so this is the only trial count.
+        People on their one-time free trial of the 3D lab. Campusa itself has no free trial, so this is the only trial count.
       </p>
       {error && <p className="error-box" style={sm}>{error}</p>}
       {!d && !error && <p className="dash-sub" style={sm}>Loading…</p>}

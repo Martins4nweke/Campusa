@@ -40,7 +40,7 @@ const LectureMeet = lazy(() => import("./pages/LectureMeet.jsx"));
 const Meetings = lazy(() => import("./pages/Meetings.jsx"));
 const DepartmentBrand = lazy(() => import("./pages/DepartmentBrand.jsx"));
 const PrepareLecture = lazy(() => import("./pages/PrepareLecture.jsx"));
-const VarsitorOffline = lazy(() => import("./pages/VarsitorOffline.jsx")); // Ossevia without internet, inside Varsitor
+const CampusaOffline = lazy(() => import("./pages/CampusaOffline.jsx")); // Ossevia without internet, inside Campusa
 const StudentLab = lazy(() => import("./pages/StudentLab.jsx"));
 const StudentMeetings = lazy(() => import("./pages/StudentMeetings.jsx")); // meetings v2 stage A1
 const StudentCheckin = lazy(() => import("./pages/StudentCheckin.jsx")); // lectures held in class (2026-11-16)
@@ -123,8 +123,8 @@ export default function App() {
       <Route path="/staff/meetings" element={<Meetings />} />
       <Route path="/staff/department-brand" element={<DepartmentBrand />} />
       <Route path="/staff/prepare" element={<PrepareLecture />} />
-      <Route path="/staff/offline" element={<VarsitorOffline mode="staff" />} />
-      <Route path="/student/offline" element={<VarsitorOffline mode="student" />} />
+      <Route path="/staff/offline" element={<CampusaOffline mode="staff" />} />
+      <Route path="/student/offline" element={<CampusaOffline mode="student" />} />
       <Route path="/meet/:code" element={<MeetingRoom />} />
       <Route path="/staff/help" element={<Help mode="staff" />} />
       <Route path="/student/help" element={<Help mode="student" />} />

@@ -1,9 +1,9 @@
-// When Varsitor is updated while a page stays open (a live lecture is never reloaded for an update), the parts
+// When Campusa is updated while a page stays open (a live lecture is never reloaded for an update), the parts
 // of the app that load on demand (3D lab, PDF reader) belong to the old version and are no longer on the
 // server. Loading them then fails. This tells the update bar to offer a reload instead of failing silently.
 export function reportStaleBuild() {
   try {
-    window.dispatchEvent(new Event("varsitor:stale"));
+    window.dispatchEvent(new Event("campusa:stale"));
   } catch {
     /* no window (tests) */
   }

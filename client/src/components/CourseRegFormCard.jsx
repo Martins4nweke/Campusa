@@ -22,7 +22,7 @@ export default function CourseRegFormCard() {
   // A network failure ("Failed to fetch": the server could not be reached, e.g. waking up or restarting) is tried once
   // more after a few seconds; a real answer from the server (an error message) is shown as it is (2026-11-05).
   const isNetwork = (e) => e instanceof TypeError || /failed to fetch|networkerror|load failed/i.test(String(e?.message || ""));
-  const OFFLINE = "Couldn't reach Varsitor just now. Check your connection and try again in a minute.";
+  const OFFLINE = "Couldn't reach Campusa just now. Check your connection and try again in a minute.";
   async function withRetry(fn) {
     try {
       return await fn();

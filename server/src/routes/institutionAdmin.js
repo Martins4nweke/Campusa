@@ -734,7 +734,7 @@ institutionAdminRouter.get(
         admissionBankAccountNumber: row.admission_bank_account_number,
         // Transcript-family fees (Student transcript, Official transcript's
         // 5-tier schedule, Academic verification's flat fee) — see
-        // varsitor-pending-corrections.md Sections B/G/H.
+        // campusa-pending-corrections.md Sections B/G/H.
         studentTranscriptFeeAmount: row.student_transcript_fee_amount,
         officialTranscriptFeeNational: row.official_transcript_fee_national,
         officialTranscriptFeeAfrica: row.official_transcript_fee_africa,

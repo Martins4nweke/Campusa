@@ -1,4 +1,4 @@
-# Varsitor - security hardening part 2 (2026-10-06)
+# Campusa - security hardening part 2 (2026-10-06)
 # Staff chat messages older than 14 days are deleted daily; database error details are hidden from the browser;
 # live-connection (WebSocket) origin check.
 $ErrorActionPreference = "Stop"

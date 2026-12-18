@@ -5,7 +5,7 @@ self.addEventListener("push", (event) => {
   try {
     data = event.data ? event.data.json() : {};
   } catch {
-    data = { title: "Varsitor", body: event.data ? event.data.text() : "" };
+    data = { title: "Campusa", body: event.data ? event.data.text() : "" };
   }
   const options = {
     body: data.body || "",
@@ -15,7 +15,7 @@ self.addEventListener("push", (event) => {
     renotify: !!data.tag,
     data: { url: data.url || "/" },
   };
-  // Every Varsitor notification has its own short buzz on phones that support it
+  // Every Campusa notification has its own short buzz on phones that support it
   // (Android Chrome). Reminders override this below with a longer pattern.
   options.vibrate = [120, 60, 120];
   // Reminders behave like an alarm: they stay on screen until dismissed and
@@ -36,14 +36,14 @@ self.addEventListener("push", (event) => {
   }
   event.waitUntil(
     Promise.all([
-      self.registration.showNotification(data.title || "Varsitor", options),
+      self.registration.showNotification(data.title || "Campusa", options),
       tellOpenPage(data),
     ])
   );
 });
 
-// If Varsitor is open (any tab or the installed app, in front or behind), ask ONE
-// of its pages to play the Varsitor chime (client/src/lib/pushChime.js). Never
+// If Campusa is open (any tab or the installed app, in front or behind), ask ONE
+// of its pages to play the Campusa chime (client/src/lib/pushChime.js). Never
 // allowed to fail the notification itself.
 function tellOpenPage(data) {
   return self.clients
@@ -51,7 +51,7 @@ function tellOpenPage(data) {
     .then((list) => {
       if (!list.length) return;
       const target = list.find((c) => c.focused) || list.find((c) => c.visibilityState === "visible") || list[0];
-      target.postMessage({ type: "varsitor-push", alarm: !!data.alarm, ring: !!data.ring });
+      target.postMessage({ type: "campusa-push", alarm: !!data.alarm, ring: !!data.ring });
     })
     .catch(() => {});
 }

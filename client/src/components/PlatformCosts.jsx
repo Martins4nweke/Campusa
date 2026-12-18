@@ -20,7 +20,7 @@ const RATE_LABEL = {
   storagePerGbMonth: "Storage, per GB per month",
 };
 
-// Cost tracing (2026-11-01): what each institution costs this month, against what it pays. Estimates from Varsitor's own
+// Cost tracing (2026-11-01): what each institution costs this month, against what it pays. Estimates from Campusa's own
 // records and the rates below; the providers' own dashboards remain the source for the actual invoice.
 export default function PlatformCosts() {
   const [d, setD] = useState(null);
@@ -58,7 +58,7 @@ export default function PlatformCosts() {
       <div className="card builder-card">
         <h2 style={{ fontSize: 18 }}>Costs this month so far ({new Date(d.monthStart).toLocaleDateString(undefined, { month: "long", year: "numeric" })})</h2>
         <p className="dash-sub">
-          Estimated from Varsitor's own records and the rates below. Your provider dashboards are the source for the real invoice. Income is each institution's plan price for the month (annual plans divided by 12) plus card payments.
+          Estimated from Campusa's own records and the rates below. Your provider dashboards are the source for the real invoice. Income is each institution's plan price for the month (annual plans divided by 12) plus card payments.
         </p>
         <div style={{ display: "flex", gap: 24, flexWrap: "wrap", marginTop: 8 }}>
           <div><div className="dash-sub">Estimated cost</div><strong style={{ fontSize: 22 }}>{usd(allCost)}</strong></div>

@@ -1,7 +1,7 @@
 // Timetable (2026-11-25, package 2): files to print and share.
 //  timetablePdf: the timetable drawn as a weekly grid (landscape A4), one page per level (or one for a student),
 //                with each session's course, time, venue and lecturer, and a key of courses and lecturers.
-//  outlineTemplate: a Word course outline with the schedule table Varsitor reads back (Week | Topic | Expanded focal
+//  outlineTemplate: a Word course outline with the schedule table Campusa reads back (Week | Topic | Expanded focal
 //                areas | Lecturer(s) | Assessment), already filled with the saved topics and lecturers.
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import JSZip from "jszip";
@@ -221,7 +221,7 @@ export async function outlineTemplate({ institution, department, course, weeks, 
     para(run("Critically appraise ")),
     para(run("Integrate ")),
     para(run("Detailed schedule", { b: true }), { after: 60 }),
-    para(run("Keep the column headings: when you upload this file, Varsitor reads each week's topic and lecturer(s) from this table. Write lecturers' names as they appear in Varsitor (for example Dr Chinwe Okafor); separate two lecturers with a semicolon. The date and time come from the department timetable once the course is placed on it; a week with no date is a holiday or is not on the timetable yet.", { i: true, size: 20 })),
+    para(run("Keep the column headings: when you upload this file, Campusa reads each week's topic and lecturer(s) from this table. Write lecturers' names as they appear in Campusa (for example Dr Chinwe Okafor); separate two lecturers with a semicolon. The date and time come from the department timetable once the course is placed on it; a week with no date is a holiday or is not on the timetable yet.", { i: true, size: 20 })),
     table([620, 1700, 2000, 2340, 1500, 1200], rows),
     para(run(""), { after: 120 }),
     para(run("Assessment", { b: true })),
@@ -303,6 +303,6 @@ export async function outlinePdf({ institution, department, course, lecturers, w
     y -= h;
     page.drawLine({ start: { x: M, y: y + 6 }, end: { x: W - M, y: y + 6 }, thickness: 0.5, color: LINE });
   }
-  doc.getPages().forEach((p, i, all) => p.drawText(fit(`${footer || "Made with Varsitor"} · page ${i + 1} of ${all.length}`, font, 8, W - 2 * M), { x: M, y: M - 18, size: 8, font, color: SOFT }));
+  doc.getPages().forEach((p, i, all) => p.drawText(fit(`${footer || "Made with Campusa"} · page ${i + 1} of ${all.length}`, font, 8, W - 2 * M), { x: M, y: M - 18, size: 8, font, color: SOFT }));
   return Buffer.from(await doc.save());
 }

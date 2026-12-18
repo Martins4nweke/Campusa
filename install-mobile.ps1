@@ -1,4 +1,4 @@
-# Varsitor - phone fit + keyboard fix (2026-10-06)
+# Campusa - phone fit + keyboard fix (2026-10-06)
 # Makes the pages fit a phone screen, and stops the floating Install / Notifications
 # bars from covering the message box (that is why the keyboard never came up).
 $ErrorActionPreference = "Stop"

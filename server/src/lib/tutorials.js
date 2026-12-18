@@ -42,7 +42,7 @@ export function ensureTutorialSchema() {
            updated_at timestamptz NOT NULL DEFAULT now()
          )`
       )
-      // "Show on the home page" (2026-10-21): chosen showcase videos for universities considering Varsitor.
+      // "Show on the home page" (2026-10-21): chosen showcase videos for universities considering Campusa.
       .then(() => pool.query("ALTER TABLE tutorials ADD COLUMN IF NOT EXISTS show_on_home boolean NOT NULL DEFAULT false"))
       .catch((err) => {
         schemaReady = null;
@@ -117,7 +117,7 @@ export async function present(row, { admin = false } = {}) {
   return out;
 }
 
-// home: the videos chosen for the home page (for universities considering Varsitor), whoever else sees them.
+// home: the videos chosen for the home page (for universities considering Campusa), whoever else sees them.
 export async function listFor(audiences, { isPublic = false, home = false } = {}) {
   await ensureTutorialSchema();
   const open = isPublic || home;

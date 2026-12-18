@@ -7,7 +7,7 @@
 //  POST /sam/split-file  (file .docx, style)         the entries of the document's reference list, and citation checks
 //  POST /sam/verify      { refs: [{ i, raw }], style } up to 25 references at a time (the page sends them in batches)
 //  POST /sam/word        { items: [{ parts }], style, title }   the corrected list as a Word file
-// Open to all Varsitor staff and students unless the platform admin turns Sam off (tool lock "sam").
+// Open to all Campusa staff and students unless the platform admin turns Sam off (tool lock "sam").
 import { Router } from "express";
 import multer from "multer";
 import JSZip from "jszip";
@@ -130,7 +130,7 @@ both("post", "/word", async (req, res, kind) => {
       const parts = Array.isArray(it?.parts) && it.parts.length ? it.parts : [{ t: String(it?.text || ""), i: false }];
       return para((numbered ? run(`${k + 1}. `) : "") + parts.map((p) => run(String(p?.t || "").slice(0, 4000), !!p?.i)).join(""));
     }),
-    para(run(`Checked with Sam ${SAM_VERSION} (Varsitor) against Crossref and PubMed. Review every change before using it.`, true), { hang: false }),
+    para(run(`Checked with Sam ${SAM_VERSION} (Campusa) against Crossref and PubMed. Review every change before using it.`, true), { hang: false }),
   ].join("");
   const zip = new JSZip();
   zip.file("[Content_Types].xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>');

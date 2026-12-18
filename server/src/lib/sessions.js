@@ -115,18 +115,18 @@ export function noteSignIn(staff, req) {
       const ip = req.ip || "unknown";
       await sendMail({
         to: staff.email,
-        subject: "New sign-in to your Varsitor account",
+        subject: "New sign-in to your Campusa account",
         text:
-          `Hi ${staff.full_name},\n\nYour Varsitor account was just signed in to from a new device.\n\n` +
+          `Hi ${staff.full_name},\n\nYour Campusa account was just signed in to from a new device.\n\n` +
           `Device: ${label}\nTime: ${when}\nNetwork address: ${ip}\n\n` +
           `If this was you, you can ignore this email.\n` +
-          `If it was not you: reset your password straight away, then open Security in Varsitor and press "Sign out everywhere".`,
+          `If it was not you: reset your password straight away, then open Security in Campusa and press "Sign out everywhere".`,
         html:
           `<p>Hi ${String(staff.full_name).replace(/[<>&]/g, "")},</p>` +
-          `<p>Your Varsitor account was just signed in to from a <strong>new device</strong>.</p>` +
+          `<p>Your Campusa account was just signed in to from a <strong>new device</strong>.</p>` +
           `<p>Device: ${label}<br>Time: ${when}<br>Network address: ${ip}</p>` +
           `<p>If this was you, you can ignore this email.</p>` +
-          `<p>If it was <strong>not</strong> you: reset your password straight away, then open Security in Varsitor and press "Sign out everywhere".</p>`,
+          `<p>If it was <strong>not</strong> you: reset your password straight away, then open Security in Campusa and press "Sign out everywhere".</p>`,
       });
     } catch (e) {
       console.error("[sessions] new-device alert failed:", e.message);

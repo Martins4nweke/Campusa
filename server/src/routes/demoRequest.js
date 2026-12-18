@@ -1,7 +1,7 @@
 // Public (no-auth) endpoint behind the homepage's "Request a demo" form.
 // This route must remain above every requireStaff router in server/src/index.js.
 // A demo request is deliberately not an academic-domain record: it is a
-// marketing enquiry sent by email to the Varsitor contact address, with a
+// marketing enquiry sent by email to the Campusa contact address, with a
 // confirmation sent back to the person who requested the demo.
 import { Router } from "express";
 import { ah } from "../lib/asyncRoute.js";
@@ -95,11 +95,11 @@ demoRequestRouter.post("/demo-request", ah(async (req, res) => {
   ].filter(Boolean);
   const what = isQuote ? "quote request" : "demo request";
 
-  // 1. Notify the Varsitor contact address. Replying to this notification
+  // 1. Notify the Campusa contact address. Replying to this notification
   // goes directly to the prospective institution/person.
   const internalSent = await sendMail({
     to: contactEmail(),
-    subject: `Varsitor ${what} — ${cleanInstitution}`,
+    subject: `Campusa ${what} — ${cleanInstitution}`,
     text: lines.join("\n\n"),
     html: lines.map((line) => `<p>${escapeHtml(line).replace(/\n/g, "<br>")}</p>`).join(""),
     replyTo: cleanEmail,
@@ -109,22 +109,22 @@ demoRequestRouter.post("/demo-request", ah(async (req, res) => {
   // email applicants/visitors should receive immediately after submitting.
   const confirmationText =
     `Hello ${cleanName},\n\n` +
-    `Thank you for your Varsitor ${what} for ${cleanInstitution}. ` +
+    `Thank you for your Campusa ${what} for ${cleanInstitution}. ` +
     `We have received it and will be in touch shortly.` +
     (isQuote ? ` We will prepare your quote from the details you gave us: ${staffRange} staff, about ${students.toLocaleString("en-US")} students, ${LEARNING_MODES[learningMode].toLowerCase()}.` : "") +
     `\n\n` +
-    `Varsitor`;
+    `Campusa`;
   const confirmationHtml =
     `<p>Hello ${escapeHtml(cleanName)},</p>` +
-    `<p>Thank you for your Varsitor ${what} for <strong>${escapeHtml(cleanInstitution)}</strong>.</p>` +
+    `<p>Thank you for your Campusa ${what} for <strong>${escapeHtml(cleanInstitution)}</strong>.</p>` +
     `<p>We have received it and will be in touch shortly.` +
     (isQuote ? ` We will prepare your quote from the details you gave us: ${escapeHtml(staffRange)} staff, about ${students.toLocaleString("en-US")} students, ${escapeHtml(LEARNING_MODES[learningMode].toLowerCase())}.` : "") +
     `</p>` +
-    `<p>Varsitor</p>`;
+    `<p>Campusa</p>`;
 
   const confirmationSent = await sendMail({
     to: cleanEmail,
-    subject: `We received your Varsitor ${what}`,
+    subject: `We received your Campusa ${what}`,
     text: confirmationText,
     html: confirmationHtml,
   });

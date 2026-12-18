@@ -220,7 +220,7 @@ inclassRouter.get("/staff/lectures/:id/marks.xlsx", requireStaff, ah(async (req,
   const help = XLSX.utils.aoa_to_sheet([
     [`${course?.code || ""}: ${x.lecture.title}${when ? ` (${when})` : ""}`],
     ["Type Y in the Present column for each student who was there, and leave it empty (or N) for those who were not."],
-    ["Do not change the matric numbers. Save the file and upload it on the lecture's page in Varsitor."],
+    ["Do not change the matric numbers. Save the file and upload it on the lecture's page in Campusa."],
   ]);
   XLSX.utils.book_append_sheet(wb, help, "How to fill it");
   const buf = XLSX.write(wb, { type: "buffer", bookType: "xlsx" });

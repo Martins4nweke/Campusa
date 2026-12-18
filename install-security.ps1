@@ -1,4 +1,4 @@
-# Varsitor - security hardening (2026-10-06)
+# Campusa - security hardening (2026-10-06)
 # Adds sign-in / password-reset / sign-up rate limits and safety headers to the server,
 # and safety headers to the website.
 $ErrorActionPreference = "Stop"

@@ -1,4 +1,4 @@
-# Varsitor - HOD department activity (lectures, exams, staff and courses) 2026-10-05
+# Campusa - HOD department activity (lectures, exams, staff and courses) 2026-10-05
 # Files: see the path table Claude sent with this installer.
 $ErrorActionPreference = "Stop"
 $root = "C:\Users\USER\Projects\invigil-app"

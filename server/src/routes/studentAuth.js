@@ -223,9 +223,9 @@ studentAuthRouter.post("/student/register/send-code", async (req, res) => {
   );
   const sent = await sendMail({
     to: elig.email,
-    subject: `Your Varsitor sign-up code: ${code}`,
-    text: `Your one-time code to create your Varsitor account is ${code}.\n\nIt expires in 15 minutes. If you did not ask for this, ignore this email.`,
-    html: `<p>Your one-time code to create your Varsitor account is:</p><p style="font-size:28px;letter-spacing:4px"><strong>${code}</strong></p><p>It expires in 15 minutes. If you did not ask for this, ignore this email.</p>`,
+    subject: `Your Campusa sign-up code: ${code}`,
+    text: `Your one-time code to create your Campusa account is ${code}.\n\nIt expires in 15 minutes. If you did not ask for this, ignore this email.`,
+    html: `<p>Your one-time code to create your Campusa account is:</p><p style="font-size:28px;letter-spacing:4px"><strong>${code}</strong></p><p>It expires in 15 minutes. If you did not ask for this, ignore this email.</p>`,
   });
   if (!sent) {
     // Do not pretend a code went out. Void it and say so.
@@ -421,13 +421,13 @@ studentAuthRouter.post("/student/forgot-password", async (req, res) => {
   const resetUrl = resetUrlFor(token);
   await sendMail({
     to: student.email,
-    subject: "Reset your Varsitor student portal password",
+    subject: "Reset your Campusa student portal password",
     text:
-      `Hi ${student.full_name},\n\nSomeone (hopefully you) asked to reset your Varsitor student portal password.\n\n` +
+      `Hi ${student.full_name},\n\nSomeone (hopefully you) asked to reset your Campusa student portal password.\n\n` +
       `Reset it here: ${resetUrl}\n\nThis link expires in 1 hour. If you didn't request this, you can ignore this email.`,
     html:
       `<p>Hi ${student.full_name},</p>` +
-      `<p>Someone (hopefully you) asked to reset your Varsitor student portal password.</p>` +
+      `<p>Someone (hopefully you) asked to reset your Campusa student portal password.</p>` +
       `<p><a href="${resetUrl}">Reset your password</a> — this link expires in 1 hour.</p>` +
       `<p>If you didn't request this, you can ignore this email.</p>`,
   });

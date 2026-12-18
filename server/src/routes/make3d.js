@@ -81,7 +81,7 @@ export function cleanViews(raw, text, ids) {
 }
 
 make3dRouter.post("/study/make-3d-ready", requireStudyUser, rateLimit({ name: "study-make3d", max: 30, minutes: 60, who: (r) => r.study?.studyUserId }));
-// Shared by the Study route and the Varsitor staff route: read the note and 3D list, spend one conversion, ask Claude.
+// Shared by the Study route and the Campusa staff route: read the note and 3D list, spend one conversion, ask Claude.
 async function runMake3d(req, res, who) {
   const text = String(req.body?.text || "").slice(0, MAX_NOTE);
   const concepts = (Array.isArray(req.body?.concepts) ? req.body.concepts : [])
@@ -115,7 +115,7 @@ make3dRouter.post(
   })
 );
 
-// Varsitor staff preparing a lecture: the conversion comes from the institution's, the department's or their own pool.
+// Campusa staff preparing a lecture: the conversion comes from the institution's, the department's or their own pool.
 make3dRouter.post("/staff/make-3d-ready", requireStaff, rateLimit({ name: "staff-make3d", max: 30, minutes: 60, who: (r) => r.staff?.staffId }));
 make3dRouter.post(
   "/staff/make-3d-ready",

@@ -11,8 +11,8 @@ export const THEMES = [
   { key: "c", name: "C · Immersive learning", blurb: "Dark sidebar and top bar, light content pages" },
 ];
 const BASE = import.meta.env.VITE_API_URL || "/api";
-const SAVED = "varsitor_theme";
-const PREVIEW = "varsitor_theme_preview";
+const SAVED = "campusa_theme";
+const PREVIEW = "campusa_theme_preview";
 const ok = (t) => (THEMES.some((x) => x.key === t) ? t : null);
 const read = (k) => {
   try {

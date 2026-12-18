@@ -1,7 +1,7 @@
-// Varsitor's own notification chime (2026-10-11).
+// Campusa's own notification chime (2026-10-11).
 //
 // Browsers do not let a website choose the sound of a system notification, so
-// when a push arrives while Varsitor is open (any tab or the installed app, in
+// when a push arrives while Campusa is open (any tab or the installed app, in
 // front or in the background) the service worker (public/push-sw.js) tells the
 // page, and the page plays this short chime itself. It is made with the Web
 // Audio API, so there is no sound file to load or cache.
@@ -12,7 +12,7 @@
 //    notification is unaffected.
 //  - Never on exam pages (a speaker sound could be picked up by the exam's
 //    microphone check) or live-lecture pages.
-//  - A person can switch it off: localStorage "varsitor-chime" = "off".
+//  - A person can switch it off: localStorage "campusa-chime" = "off".
 //  - Everything here is wrapped so a problem can only mean "no chime".
 
 const OFF_ON = [/^\/session\//, /^\/lecture/, /^\/l\//, /^\/staff\/classroom\/(live|classic|meet)\//];
@@ -23,7 +23,7 @@ let lastAt = 0;
 
 function chimeAllowedHere() {
   try {
-    if (localStorage.getItem("varsitor-chime") === "off") return false;
+    if (localStorage.getItem("campusa-chime") === "off") return false;
   } catch {
     /* storage unavailable: chime stays on */
   }
@@ -63,7 +63,7 @@ export function prepareChime() {
   }
 }
 
-// Loudness: every note goes through a limiter, so overlapping notes can be loud without distorting. (varsitor-loud2)
+// Loudness: every note goes through a limiter, so overlapping notes can be loud without distorting. (campusa-loud2)
 let bus = null;
 function outBus(c) {
   try {

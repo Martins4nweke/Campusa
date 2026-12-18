@@ -72,7 +72,7 @@ export default function ShareAdvert({ link, institutionName, closeDate }) {
             <textarea rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Added above the invitation in the email" />
           </label>
           <div className="dash-sub" style={{ marginBottom: 0 }}>
-            The email carries the Varsitor and university logos and this same application link. Replies come to you.
+            The email carries the Campusa and university logos and this same application link. Replies come to you.
           </div>
           <div className="row" style={{ gap: 8, alignItems: "center" }}>
             <button className="btn primary" type="submit" disabled={busy || !emails.trim()}>{busy ? "Sending…" : "Send email"}</button>

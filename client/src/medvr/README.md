@@ -1,6 +1,6 @@
 # Ossevia engine
 
-Standalone 3D engine for the live-lecture 3D lab. It knows nothing about Varsitor; Varsitor uses it from
+Standalone 3D engine for the live-lecture 3D lab. It knows nothing about Campusa; Campusa uses it from
 `components/MedVRLaunch.jsx` and `components/MedVRLab.jsx`.
 
 - `core/types.ts` — concept-pack format, the five layers, evidence statuses, view state

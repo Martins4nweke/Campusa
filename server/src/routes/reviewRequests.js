@@ -1,9 +1,9 @@
 // Jesse (2026-11-24): asking authors for full texts that couldn't be found.
 //  - Email lookup: Europe PMC (by PMID or DOI) returns the authors' affiliations, which often carry the corresponding
 //    author's email address. The reviewer can always type an address instead (e.g. from the journal's site).
-//  - Sending: "through Varsitor" (from Varsitor's address, replies go to the reviewer's own email) or "in my own
+//  - Sending: "through Campusa" (from Campusa's address, replies go to the reviewer's own email) or "in my own
 //    email" (the browser opens the reviewer's email app; Jesse only records it). Either way the request is logged.
-//  - Tracking: sent -> received / no reply; a reminder is due after 14 days. Limits: 20 Varsitor-sent requests per
+//  - Tracking: sent -> received / no reply; a reminder is due after 14 days. Limits: 20 Campusa-sent requests per
 //    person per day, and no second message to the same address about the same report within 7 days.
 // Registered from review.js, so the same sign-in, tool lock and permissions apply.
 import { pool } from "../db/pool.js";
@@ -52,7 +52,7 @@ export function registerRequests({ both, me, access, bad, str, UUID }) {
       to_name     TEXT,
       subject     TEXT NOT NULL,
       body        TEXT NOT NULL,
-      via         TEXT NOT NULL CHECK (via IN ('varsitor', 'own')),
+      via         TEXT NOT NULL CHECK (via IN ('campusa', 'own')),
       reminder    BOOLEAN NOT NULL DEFAULT false,
       status      TEXT NOT NULL DEFAULT 'sent' CHECK (status IN ('sent', 'received', 'no_reply', 'failed')),
       sent_kind   TEXT,
@@ -95,10 +95,10 @@ export function registerRequests({ both, me, access, bad, str, UUID }) {
       record: { id: Number(r.id), title: r.title, authors: r.authors, year: r.year, journal: r.journal, volume: r.volume, issue: r.issue, pages: r.pages, doi: r.doi },
       review: { title: p.title },
       requests: prev.rows.map(out),
-      varsitorMail: isMailerConfigured(),
+      campusaMail: isMailerConfigured(),
     });
   });
-  // Send through Varsitor (via "varsitor"), or record a message sent from the reviewer's own email (via "own").
+  // Send through Campusa (via "campusa"), or record a message sent from the reviewer's own email (via "own").
   both("post", "/projects/:id/records/:rid/request", async (req, res, kind) => {
     const who = await me(req, kind);
     const { p } = await access(req.params.id, who);
@@ -109,21 +109,21 @@ export function registerRequests({ both, me, access, bad, str, UUID }) {
     const subject = str(req.body?.subject, 250);
     const body = String(req.body?.body ?? "").trim().slice(0, 5000);
     if (!subject || body.length < 40) throw bad(400, "Write a subject and a message.");
-    const via = req.body?.via === "own" ? "own" : "varsitor";
+    const via = req.body?.via === "own" ? "own" : "campusa";
     const recent = (await pool.query("SELECT sent_at FROM review_requests WHERE record_id = $1 AND to_email = $2 AND sent_at > now() - interval '7 days' AND status <> 'failed' ORDER BY sent_at DESC LIMIT 1", [r.id, to])).rows[0];
-    if (recent && via === "varsitor") throw bad(429, `This author was already asked about this report on ${new Date(recent.sent_at).toLocaleDateString("en-GB")}. Wait a week before a reminder.`);
+    if (recent && via === "campusa") throw bad(429, `This author was already asked about this report on ${new Date(recent.sent_at).toLocaleDateString("en-GB")}. Wait a week before a reminder.`);
     let status = "sent";
-    if (via === "varsitor") {
-      if (!isMailerConfigured()) throw bad(503, "Varsitor can't send email right now. Use \"Open in my email\" instead.");
+    if (via === "campusa") {
+      if (!isMailerConfigured()) throw bad(503, "Campusa can't send email right now. Use \"Open in my email\" instead.");
       const mine = await emailOf(who);
-      if (!mine) throw bad(400, "Your Varsitor account has no email address for the author to reply to. Use \"Open in my email\" instead.");
-      const today = (await pool.query("SELECT count(*)::int AS n FROM review_requests WHERE sent_kind = $1 AND sent_id = $2 AND via = 'varsitor' AND sent_at > now() - interval '1 day'", [who.kind, who.id])).rows[0].n;
-      if (today >= DAILY) throw bad(429, `You've sent ${DAILY} requests through Varsitor in the last 24 hours. Send more tomorrow, or use "Open in my email".`);
+      if (!mine) throw bad(400, "Your Campusa account has no email address for the author to reply to. Use \"Open in my email\" instead.");
+      const today = (await pool.query("SELECT count(*)::int AS n FROM review_requests WHERE sent_kind = $1 AND sent_id = $2 AND via = 'campusa' AND sent_at > now() - interval '1 day'", [who.kind, who.id])).rows[0].n;
+      if (today >= DAILY) throw bad(429, `You've sent ${DAILY} requests through Campusa in the last 24 hours. Send more tomorrow, or use "Open in my email".`);
       const html = body
         .split(/\n{2,}/)
         .map((para) => `<p style="margin:0 0 12px;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.55;color:#222">${para.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]).replace(/\n/g, "<br>")}</p>`)
-        .join("") + `<p style="margin:16px 0 0;font-family:Arial,Helvetica,sans-serif;font-size:11px;color:#888">Sent for ${who.name} with Jesse, the systematic review workspace in Varsitor. Replying reaches ${who.name} directly.</p>`;
-      const ok = await mail({ to, subject, text: `${body}\n\n--\nSent for ${who.name} with Jesse (Varsitor). Replying reaches ${who.name} directly.`, html, replyTo: `"${who.name.replace(/"/g, "")}" <${mine}>`, plain: true });
+        .join("") + `<p style="margin:16px 0 0;font-family:Arial,Helvetica,sans-serif;font-size:11px;color:#888">Sent for ${who.name} with Jesse, the systematic review workspace in Campusa. Replying reaches ${who.name} directly.</p>`;
+      const ok = await mail({ to, subject, text: `${body}\n\n--\nSent for ${who.name} with Jesse (Campusa). Replying reaches ${who.name} directly.`, html, replyTo: `"${who.name.replace(/"/g, "")}" <${mine}>`, plain: true });
       if (!ok) status = "failed";
     }
     const x = (await pool.query("INSERT INTO review_requests (review_id, record_id, to_email, to_name, subject, body, via, reminder, status, sent_kind, sent_id, sent_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *", [p.id, r.id, to, str(req.body?.toName, 120) || null, subject, body, via, !!req.body?.reminder, status, who.kind, who.id, who.name])).rows[0];

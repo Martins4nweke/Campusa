@@ -3,7 +3,7 @@
 param([string]$Root = "")
 $ErrorActionPreference = "Stop"
 if (-not $Root) { $Root = if (Test-Path ".\client\src") { (Get-Location).Path } else { "C:\Users\USER\Projects\invigil-app" } }
-if (-not (Test-Path (Join-Path $Root "client\src\pages"))) { Write-Host "STOPPED: no client\src\pages in $Root. Run this from your Varsitor folder." -ForegroundColor Red; exit 1 }
+if (-not (Test-Path (Join-Path $Root "client\src\pages"))) { Write-Host "STOPPED: no client\src\pages in $Root. Run this from your Campusa folder." -ForegroundColor Red; exit 1 }
 Set-Location $Root
 function Stop-Mt($m) { Write-Host ("STOPPED (nothing was changed): " + $m) -ForegroundColor Red; exit 1 }
 function Get-MtPath($rel) { Join-Path $Root ($rel -replace '/', [IO.Path]::DirectorySeparatorChar) }

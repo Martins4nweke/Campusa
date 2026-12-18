@@ -1,5 +1,5 @@
 // Ossevia core types. This file defines the concept-pack format, the five layers,
-// evidence records and the live view state. Nothing here depends on Varsitor.
+// evidence records and the live view state. Nothing here depends on Campusa.
 
 export const LAYER_KEYS = ['anatomy', 'physiology', 'biochemistry', 'medicine', 'physiotherapy'] as const;
 export type LayerKey = (typeof LAYER_KEYS)[number];

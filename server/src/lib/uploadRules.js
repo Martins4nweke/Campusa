@@ -49,7 +49,7 @@ const NICE = {
 // ---- the rules, per bucket -------------------------------------------------
 export const RULES = {
   "admission-documents": { maxMB: 8, kinds: ["jpeg", "png", "webp", "heic", "pdf", "ole", "ooxml"], what: "a PDF, an image or a Word file" },
-  // zip added 2026-11-17 (Uchay): stored as uploaded, never unpacked by Varsitor.
+  // zip added 2026-11-17 (Uchay): stored as uploaded, never unpacked by Campusa.
   "department-documents": { maxMB: 20, kinds: ["jpeg", "png", "webp", "heic", "pdf", "ole", "ooxml", "text", "zip"], what: "a PDF, an image, an Office file, a text/CSV file or a zip" },
   "review-files": { maxMB: 25, kinds: ["pdf"], what: "a PDF" }, // Jesse full texts (2026-11-24)
   "institution-assets": { maxMB: 5, kinds: ["jpeg", "png", "webp"], what: "a JPG, PNG or WebP image" },

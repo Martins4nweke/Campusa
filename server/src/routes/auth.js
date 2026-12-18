@@ -40,7 +40,7 @@ function resetUrlFor(role, token) {
 // silently does nothing and returns the same generic message.
 authRouter.post("/auth/forgot-password", ah(async (req, res) => {
   const email = ((req.body || {}).email || "").trim().toLowerCase();
-  const generic = { message: "If that email has a Varsitor staff account, we've sent a password reset link." };
+  const generic = { message: "If that email has a Campusa staff account, we've sent a password reset link." };
   if (!email) return res.status(400).json({ error: "Email is required." });
 
   const result = await pool.query("SELECT id, full_name FROM staff WHERE lower(email) = $1", [email]);
@@ -58,13 +58,13 @@ authRouter.post("/auth/forgot-password", ah(async (req, res) => {
   const resetUrl = resetUrlFor("staff", token);
   await sendMail({
     to: email,
-    subject: "Reset your Varsitor password",
+    subject: "Reset your Campusa password",
     text:
-      `Hi ${staff.full_name},\n\nSomeone (hopefully you) asked to reset your Varsitor password.\n\n` +
+      `Hi ${staff.full_name},\n\nSomeone (hopefully you) asked to reset your Campusa password.\n\n` +
       `Reset it here: ${resetUrl}\n\nThis link expires in 1 hour. If you didn't request this, you can ignore this email.`,
     html:
       `<p>Hi ${staff.full_name},</p>` +
-      `<p>Someone (hopefully you) asked to reset your Varsitor password.</p>` +
+      `<p>Someone (hopefully you) asked to reset your Campusa password.</p>` +
       `<p><a href="${resetUrl}">Reset your password</a> — this link expires in 1 hour.</p>` +
       `<p>If you didn't request this, you can ignore this email.</p>`,
   });
@@ -159,7 +159,7 @@ authRouter.post("/staff/register", ah(async (req, res) => {
   const institution = instResult.rows[0];
   if (!institution) {
     return res.status(400).json({
-      error: "We couldn't match your email to a registered institution. Contact your institution to get it added to Varsitor, or check with your IT/exams office.",
+      error: "We couldn't match your email to a registered institution. Contact your institution to get it added to Campusa, or check with your IT/exams office.",
     });
   }
   // Institution billing / paywall (see DECISIONS.md "Institution
@@ -194,8 +194,8 @@ authRouter.post("/staff/register", ah(async (req, res) => {
         staff = { ...staff, department_id: dep.rows[0].id };
         await sendMail({
           to: trimmedEmail,
-          subject: "Welcome to Varsitor",
-          text: `Hello ${trimmedName},\n\nYour Varsitor account is ready. You can sign in with this email address and the password you chose.`,
+          subject: "Welcome to Campusa",
+          text: `Hello ${trimmedName},\n\nYour Campusa account is ready. You can sign in with this email address and the password you chose.`,
         });
       }
     } catch (err) {

@@ -20,17 +20,17 @@
 // --undo first puts every original name back, so the seeds find "DUFUHS" again. With no names (an ordinary
 // video), the last step does nothing. Everything happens in one transaction: a problem changes nothing.
 //
-// SAFETY: refuses to run unless DATABASE_URL points at this computer (localhost), or VARSITOR_DEMO_DB=yes is set
+// SAFETY: refuses to run unless DATABASE_URL points at this computer (localhost), or CAMPUSA_DEMO_DB=yes is set
 // on purpose for a demo database kept online. It never runs against the live database.
 import pg from "pg";
 import dotenv from "dotenv";
 dotenv.config();
 
-const DEMO_SHORT = process.env.VARSITOR_DEMO_SHORT || "DUFUHS";
+const DEMO_SHORT = process.env.CAMPUSA_DEMO_SHORT || "DUFUHS";
 const url = process.env.DATABASE_URL || "";
 const local = /@(localhost|127\.0\.0\.1)(:\d+)?\//.test(url) || /^postgres(ql)?:\/\/(localhost|127\.0\.0\.1)/.test(url);
-if (!local && process.env.VARSITOR_DEMO_DB !== "yes") {
-  console.error("Not run: DATABASE_URL is not on this computer. This script is for the demo copy only (set VARSITOR_DEMO_DB=yes only for a demo database kept online).");
+if (!local && process.env.CAMPUSA_DEMO_DB !== "yes") {
+  console.error("Not run: DATABASE_URL is not on this computer. This script is for the demo copy only (set CAMPUSA_DEMO_DB=yes only for a demo database kept online).");
   process.exit(1);
 }
 

@@ -66,7 +66,7 @@ export default function PlanPanel() {
       await uploadReceipt(file, note, null);
       setFile(null);
       setNote("");
-      setMsg("Receipt uploaded. The Varsitor team has been told.");
+      setMsg("Receipt uploaded. The Campusa team has been told.");
       load();
     } catch (err) {
       setError(err.message);
@@ -107,7 +107,7 @@ export default function PlanPanel() {
               <Bar label="AI marking this month (exams)" used={u.aiExams} limit={l.aiExams} />
             </>
           ) : (
-            <p className="dash-sub">Ask the Varsitor team to set up your plan, or request one below.</p>
+            <p className="dash-sub">Ask the Campusa team to set up your plan, or request one below.</p>
           )}
 
           <div style={{ marginTop: 14 }}>

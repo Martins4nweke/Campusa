@@ -345,7 +345,7 @@ meetingsRouter.get(
 
 // A permanent room: one link a host keeps and reuses. Closed between sessions; it opens again when the host starts it.
 const ROOM_NAME_RE = /^[A-Za-z0-9]{4,12}$/;
-const ROOM_RESERVED = new Set(["ADMIN", "LOGIN", "STAFF", "VARSITOR", "MEETING", "MEET", "ROOM", "TEST"]);
+const ROOM_RESERVED = new Set(["ADMIN", "LOGIN", "STAFF", "CAMPUSA", "MEETING", "MEET", "ROOM", "TEST"]);
 const roomRow = async (staffId) => (await pool.query("SELECT * FROM staff_meetings WHERE host_id = $1 AND is_room ORDER BY created_at LIMIT 1", [staffId])).rows[0];
 async function roomSettings(req) {
   const b = req.body || {};

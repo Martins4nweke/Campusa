@@ -165,7 +165,7 @@ platformAdminRouter.post(
     }
     const where = String(country || "NG").trim().toUpperCase();
     if (!ALLOWED_COUNTRIES.includes(where)) {
-      return res.status(400).json({ error: "Varsitor is currently available only to institutions in Nigeria." });
+      return res.status(400).json({ error: "Campusa is currently available only to institutions in Nigeria." });
     }
     const domain = emailDomain ? emailDomain.trim().toLowerCase() : null;
     // A Nigerian university's email address normally ends in .ng (most in .edu.ng); anything else needs a second yes.
@@ -436,7 +436,7 @@ platformAdminRouter.delete(
 // how much of the plan allowance has been used this calendar month (UTC), AI (Gemini)
 // usage, an estimate of LiveKit usage, and files stored in Supabase.
 // LiveKit and Supabase do not report usage per institution, so these are worked out from
-// Varsitor's own records (attendance, lecture times, stored-file sizes). Their own
+// Campusa's own records (attendance, lecture times, stored-file sizes). Their own
 // dashboards remain the source for the actual invoice.
 
 const num = (v) => Number(v) || 0;

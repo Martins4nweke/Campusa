@@ -265,11 +265,11 @@ export function buildIcs({ id, courseCode, courseTitle, message, remindAt }) {
   return [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
-    "PRODID:-//Varsitor//Reminders//EN",
+    "PRODID:-//Campusa//Reminders//EN",
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
     "BEGIN:VEVENT",
-    `UID:${id}@varsitor`,
+    `UID:${id}@campusa`,
     `DTSTAMP:${icsDate(new Date())}`,
     `DTSTART:${icsDate(start)}`,
     `DTEND:${icsDate(end)}`,

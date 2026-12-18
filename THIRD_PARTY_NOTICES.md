@@ -16,7 +16,7 @@ of Dundee, CAHID (CC BY 4.0).
 `tools/medvr/za_atlas.py` refuses them (`excluded_licence()`); keep that check when adding regions, and check
 any new source's licence before using it.
 
-The CC BY-SA licence of the model files does not extend to the Varsitor or Ossevia software. The models are kept
+The CC BY-SA licence of the model files does not extend to the Campusa or Ossevia software. The models are kept
 as separate files, loaded at run time.
 
 ## Software libraries

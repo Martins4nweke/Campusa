@@ -1,4 +1,4 @@
-# Varsitor - faster bulk roster delete (2026-10-06)
+# Campusa - faster bulk roster delete (2026-10-06)
 # Deleting many students from a roster no longer makes hundreds of database calls (fixes 'Connection terminated unexpectedly').
 # 
 $ErrorActionPreference = "Stop"

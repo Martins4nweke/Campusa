@@ -54,14 +54,14 @@ function buildExamIcs(exam, link) {
   const start = new Date(exam.starts_at);
   const end = exam.ends_at ? new Date(exam.ends_at) : new Date(start.getTime() + exam.duration_minutes * 60_000);
   return [
-    "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Varsitor//Exam//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
+    "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Campusa//Exam//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
     "BEGIN:VEVENT",
-    `UID:exam-${exam.id}@varsitor`,
+    `UID:exam-${exam.id}@campusa`,
     `DTSTAMP:${icsDate(new Date())}`,
     `DTSTART:${icsDate(start)}`,
     `DTEND:${icsDate(end)}`,
     `SUMMARY:${icsText(`${exam.title} (${exam.code})`)}`,
-    `LOCATION:${icsText("Online (Varsitor)")}`,
+    `LOCATION:${icsText("Online (Campusa)")}`,
     `DESCRIPTION:${icsText(`Venue: Online. Join: ${link}`)}`,
     "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:Exam soon", "TRIGGER:-PT30M", "END:VALARM",
     "END:VEVENT", "END:VCALENDAR", "",
@@ -113,7 +113,7 @@ examInvitesRouter.post("/staff/exams/:examId/email-roster", ah(async (req, res) 
     } else {
       lines.push("Date and time: to be announced by your lecturer.", `Duration: ${exam.duration_minutes} minutes`);
     }
-    lines.push("", "Venue: Online (on Varsitor, using the link below).");
+    lines.push("", "Venue: Online (on Campusa, using the link below).");
     lines.push(
       "",
       "Before you start:",
@@ -121,7 +121,7 @@ examInvitesRouter.post("/staff/exams/:examId/email-roster", ah(async (req, res) 
       "- Your laptop or phone camera must be working.",
       "- A laptop is preferred. Use a phone only if you do not have access to a laptop."
     );
-    lines.push("", `Join using this link (enter your matric number when you get there):`, link, "", `If the link doesn't work, open the Varsitor join page and enter code ${exam.code} with your matric number.`);
+    lines.push("", `Join using this link (enter your matric number when you get there):`, link, "", `If the link doesn't work, open the Campusa join page and enter code ${exam.code} with your matric number.`);
     const ok = await sendMail({
       to: r.email,
       subject: `${exam.title} (${exam.code})${hasTime ? " — " + new Intl.DateTimeFormat("en-GB", { timeZone: zone, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(exam.starts_at)) : ""}`.slice(0, 150),

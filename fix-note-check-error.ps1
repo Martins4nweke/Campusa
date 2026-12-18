@@ -88,7 +88,7 @@ else {
 - **Why**: pressing "Check this note" showed only "Internal error". The server's generic error handler hides the message of any 5xx error, so a missing AI key (503) or an AI service error (502) looked like a crash.
 - **Change**: the note-check route now answers with its own message (for example "The AI service is not set up yet."), and for a platform admin adds a short technical detail. The client shows both. A failure to create the report table on "Not useful" is answered the same way.
 - **Files**: `server/src/routes/medvrNoteCheck.js`, `client/src/lib/noteCheckApi.js`, `DECISIONS.md`.
-- **Likely cause to confirm**: `ANTHROPIC_API_KEY` (and optionally `MEDVR_AI_MODEL`) is set on the Ossevia Study server for Make 3D-ready but may not be set on the main Varsitor server, which now runs "Check this note".
+- **Likely cause to confirm**: `ANTHROPIC_API_KEY` (and optionally `MEDVR_AI_MODEL`) is set on the Ossevia Study server for Make 3D-ready but may not be set on the main Campusa server, which now runs "Check this note".
 '@
   [System.IO.File]::AppendAllText($dec, ($entry -replace "`r?`n", "`n"), $utf8)
   Write-Host 'added    DECISIONS.md entry'

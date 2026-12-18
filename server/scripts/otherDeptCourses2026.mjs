@@ -63,7 +63,7 @@ try {
       await c.query("UPDATE courses SET department_id = $2 WHERE id = $1", [c535.id, labId]);
       for (const p of plan) await c.query("UPDATE tt_timetables SET items = $2, updated_at = now() WHERE id = $1", [p.t.id, JSON.stringify(p.next)]);
       await c.query("COMMIT");
-      console.log("\nDone. Reload Varsitor: PST 535 shows the lab department, PST 601 shows Assigned supervisor, and both leave the attention list.");
+      console.log("\nDone. Reload Campusa: PST 535 shows the lab department, PST 601 shows Assigned supervisor, and both leave the attention list.");
     } catch (e) { await c.query("ROLLBACK").catch(() => {}); throw e; } finally { c.release(); }
   }
 } catch (e) { console.error(e.message); process.exitCode = 1; } finally { await pool.end(); }

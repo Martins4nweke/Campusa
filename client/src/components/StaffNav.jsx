@@ -39,7 +39,7 @@ import { refreshTheme } from "../lib/theme.js";
 // navigation re-ran two API calls just to decide whether to show the Dean
 // and Exams & Records tabs — about 300 ms each on a remote database.
 // Keyed by staff id so signing in as someone else never reuses it.
-const CACHE_KEY = "varsitor_nav_roles";
+const CACHE_KEY = "campusa_nav_roles";
 const CACHE_MS = 5 * 60 * 1000;
 
 function readRoleCache(staffId) {
@@ -70,7 +70,7 @@ const isNetworkFailure = (err) => err instanceof TypeError;
 // Sidebar show/hide. On a normal screen the choice is remembered per
 // browser (so a proctor can hide it for a live exam and it stays hidden);
 // on a phone-width screen it always starts closed and acts as a drawer.
-const SIDEBAR_HIDDEN_KEY = "varsitor_sidebar_hidden";
+const SIDEBAR_HIDDEN_KEY = "campusa_sidebar_hidden";
 const isNarrow = () => typeof window !== "undefined" && window.innerWidth <= 900;
 
 function initialSidebarVisible() {
@@ -156,7 +156,7 @@ export default function StaffNav() {
   const onAccountPage = /^\/staff\/(security|subscription|tools|help)/.test(loc.pathname);
   const [accountOpen, setAccountOpen] = useState(() => {
     try {
-      return sessionStorage.getItem("varsitor_nav_account") === "1";
+      return sessionStorage.getItem("campusa_nav_account") === "1";
     } catch {
       return false;
     }
@@ -166,7 +166,7 @@ export default function StaffNav() {
     const next = !accountShown;
     setAccountOpen(next);
     try {
-      sessionStorage.setItem("varsitor_nav_account", next ? "1" : "0");
+      sessionStorage.setItem("campusa_nav_account", next ? "1" : "0");
     } catch {
       /* the choice just won't be remembered */
     }
@@ -238,7 +238,7 @@ export default function StaffNav() {
         : "teaching";
   const [folded, setFolded] = useState(() => {
     try {
-      return JSON.parse(localStorage.getItem("varsitor_nav_folded") || "{}");
+      return JSON.parse(localStorage.getItem("campusa_nav_folded") || "{}");
     } catch {
       return {};
     }
@@ -248,7 +248,7 @@ export default function StaffNav() {
     const next = { ...folded, [g]: openGroup(g) };
     setFolded(next);
     try {
-      localStorage.setItem("varsitor_nav_folded", JSON.stringify(next));
+      localStorage.setItem("campusa_nav_folded", JSON.stringify(next));
     } catch {
       /* not remembered */
     }

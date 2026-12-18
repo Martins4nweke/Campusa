@@ -63,7 +63,7 @@ export default function DepartmentBrandBar() {
   function choose(id) {
     setActiveId(id);
     setActiveDept(staff.id, id);
-    window.dispatchEvent(new Event("varsitor-dept-change"));
+    window.dispatchEvent(new Event("campusa-dept-change"));
   }
 
   return (

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 
-// "Install Varsitor" bar (2026-10-05). Chrome, Edge and Android offer to
+// "Install Campusa" bar (2026-10-05). Chrome, Edge and Android offer to
 // install the app through the browser's own prompt, which we hold back
 // and show on a small bar; iPhone/iPad Safari has no such prompt, so we
 // show the two-step "Share, then Add to Home Screen" hint instead.
@@ -9,7 +9,7 @@ import { useLocation } from "react-router-dom";
 // for 30 days after "Not now".
 
 const HIDE_ON = [/^\/session\//, /^\/lecture/, /^\/l\//, /^\/staff\/classroom\/(live|classic|meet)\//];
-const KEY = "varsitor-install-dismissed";
+const KEY = "campusa-install-dismissed";
 const DAYS = 30;
 
 function recentlyDismissed() {
@@ -86,10 +86,10 @@ export default function InstallPrompt() {
   if (!deferred && !ios) return null;
 
   return (
-    <div className="install-bar" role="region" aria-label="Install Varsitor">
+    <div className="install-bar" role="region" aria-label="Install Campusa">
       <img src="/icons/icon-192.png" alt="" width="40" height="40" />
       <div className="install-text">
-        <strong>Install Varsitor</strong>
+        <strong>Install Campusa</strong>
         {deferred ? (
           <span>Open it like an app from your home screen or desktop.</span>
         ) : (

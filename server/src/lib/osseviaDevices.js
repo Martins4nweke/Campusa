@@ -7,7 +7,7 @@
 //  - One at a time: the device that last opened the lab is the account's active device. An open lab asks every 30 s
 //    whether it is still the active one; when another device has taken over it says so, and "Use it here" takes it back.
 //  - Applies to everyone using Ossevia 3D (personal, department or institution cover, pilots). Follows the same switch as
-//    the plans: Ossevia Study accounts always; Varsitor accounts when MEDVR_ENFORCE=yes. Any fault lets the person in.
+//    the plans: Ossevia Study accounts always; Campusa accounts when MEDVR_ENFORCE=yes. Any fault lets the person in.
 import crypto from "crypto";
 import { pool } from "../db/pool.js";
 
@@ -43,7 +43,7 @@ export function ensureDeviceTables() {
   return ready;
 }
 
-// Study accounts have their own ids, so they are kept apart from Varsitor staff and students.
+// Study accounts have their own ids, so they are kept apart from Campusa staff and students.
 export const holderOf = (who) => ({ kind: who.study ? "study" : who.kind, id: String(who.id) });
 const hashOf = (device) => crypto.createHash("sha256").update(String(device)).digest("hex");
 export const cleanDevice = (d) => (typeof d === "string" && /^[A-Za-z0-9_-]{8,80}$/.test(d) ? d : null);

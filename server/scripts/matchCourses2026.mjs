@@ -1,4 +1,4 @@
-// Reconcile Varsitor's course records with the 2026/27 first-semester allocation (David Umahi Federal University of Health Sciences).
+// Reconcile Campusa's course records with the 2026/27 first-semester allocation (David Umahi Federal University of Health Sciences).
 // Default is a report only. Add --apply to set the credit units that differ (nothing else is changed), in one transaction.
 //   node scripts/matchCourses2026.mjs            report
 //   node scripts/matchCourses2026.mjs --apply    fix the units
@@ -20,11 +20,11 @@ try {
   const byCode = new Map();
   for (const r of rows) (byCode.get(norm(r.code)) || byCode.set(norm(r.code), []).get(norm(r.code))).push(r);
   const todo = [];
-  console.log("Course".padEnd(18), "Dept".padEnd(5), "Varsitor units", "Allocation", "Status");
+  console.log("Course".padEnd(18), "Dept".padEnd(5), "Campusa units", "Allocation", "Status");
   for (const [code, units] of EXPECTED) {
     const hit = byCode.get(norm(code)) || [];
     if (hit.length !== 1) {
-      console.log(code.padEnd(18), "".padEnd(5), "".padEnd(14), String(units).padEnd(10), hit.length ? `DUPLICATE (${hit.length} records)` : "MISSING in Varsitor");
+      console.log(code.padEnd(18), "".padEnd(5), "".padEnd(14), String(units).padEnd(10), hit.length ? `DUPLICATE (${hit.length} records)` : "MISSING in Campusa");
       continue;
     }
     const r = hit[0];

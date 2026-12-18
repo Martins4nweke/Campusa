@@ -470,7 +470,7 @@ studentPortalRouter.get("/student/lectures/:id/notes", ah(async (req, res) => {
   // of the app still asks here; it is told to reload instead of being handed a .txt.
   await ensureNoteFilesSchema();
   const hasFiles = (await pool.query("SELECT 1 FROM lecture_note_files WHERE lecture_id = $1 LIMIT 1", [lecture.id])).rowCount > 0;
-  if (hasFiles) return res.status(409).json({ error: "Reload Varsitor (close and reopen it) to download the notes exactly as your lecturer uploaded them." });
+  if (hasFiles) return res.status(409).json({ error: "Reload Campusa (close and reopen it) to download the notes exactly as your lecturer uploaded them." });
   res.setHeader("Content-Type", "text/plain; charset=utf-8");
   res.setHeader("Content-Disposition", `attachment; filename="${lecture.code}-notes.txt"`);
   res.send(lecture.notes_text);

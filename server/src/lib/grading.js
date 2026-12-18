@@ -205,7 +205,7 @@ export async function computeSemesterGpas(institutionId, matricNumber) {
       title: course.title,
       // resultStatus is included so a broad results-review screen (HOD/
       // Dean/Registrar's institution-wide student modal — see
-      // varsitor-pending-corrections.md "C. Results entry...") can show
+      // campusa-pending-corrections.md "C. Results entry...") can show
       // an inline approve/reject action on whichever course row happens
       // to be awaiting THAT role's own decision, without a second
       // round-trip — the transcript PDF (this function's other caller)

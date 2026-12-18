@@ -2,7 +2,7 @@
 // this browser's own storage (IndexedDB) on the lecturer's computer. If the tab closes or the browser crashes before
 // the recording is uploaded, Classroom finds it next time and offers to upload it. A copy is removed once its upload
 // has finished, when the lecturer discards it, or after 14 days. Nothing here can stop a lecture: any failure is ignored.
-const DB = "varsitor-recordings";
+const DB = "campusa-recordings";
 const KEEP_DAYS = 14;
 let dbp = null;
 

@@ -789,7 +789,7 @@ function RefsTab({ r, up }) {
 function AppendixTab({ r, up }) {
   return (
     <>
-      <p className="thx-small">Appendices every {r.terms.work} must include. Varsitor looks for these words in the appendix headings.</p>
+      <p className="thx-small">Appendices every {r.terms.work} must include. Campusa looks for these words in the appendix headings.</p>
       {r.appendices.required.map((a, i) => (
         <div key={i} className="thx-li sub">
           <input value={a.title} onChange={(e) => up((n) => (n.appendices.required[i].title = e.target.value))} aria-label="Appendix" />
@@ -816,7 +816,7 @@ function SimilarityTab({ r, up }) {
   return (
     <>
       <p className="thx-note soft">
-        Varsitor doesn't read Turnitin reports. Tick this only if your department collects Turnitin reports itself: the rules PDF then tells students to
+        Campusa doesn't read Turnitin reports. Tick this only if your department collects Turnitin reports itself: the rules PDF then tells students to
         hand one in. Comparing with past theses in the department comes in a later update.
       </p>
       <Tick label="Students must hand in a Turnitin report (collected by the department)" checked={s.turnitinRequired} onChange={(v) => up((n) => (n.similarity.turnitinRequired = v))} />
@@ -964,7 +964,7 @@ function Submission({ id, setErr, onBack }) {
       <div className="thx-final">
         <div>
           <strong>Is the copy handed in the same file?</strong>
-          <span>Upload the Word file the student handed in. Varsitor compares its fingerprint with the file that was checked; a different file is checked again.</span>
+          <span>Upload the Word file the student handed in. Campusa compares its fingerprint with the file that was checked; a different file is checked again.</span>
         </div>
         <label className="btn">
           {busy === "verify" ? "Comparing…" : "Upload handed-in copy"}

@@ -54,7 +54,7 @@ export function openSignalingSocket() {
   if (apiUrl) {
     // Production: derive the signaling origin from the same VITE_API_URL
     // api.js/staffApi.js use for REST calls. VITE_API_URL includes the
-    // "/api" path (e.g. "https://varsitor-server.onrender.com/api"), but
+    // "/api" path (e.g. "https://campusa-server.onrender.com/api"), but
     // the signaling relay is mounted at plain "/ws" on the server root
     // (see server/src/ws/signaling.js), not under "/api" — so a trailing
     // "/api" is stripped before converting http(s):// to ws(s)://.

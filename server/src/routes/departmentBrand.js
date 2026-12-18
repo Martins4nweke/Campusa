@@ -1,5 +1,5 @@
 // Department branding for an institution that switches it on (The Church).
-// Each department gets its own display name and logo; the colours stay Varsitor's.
+// Each department gets its own display name and logo; the colours stay Campusa's.
 // A person can belong to more than one department: their home department
 // (staff.department_id) plus any extra ones in staff_department_members.
 // Everything is off unless institutions.brand_by_department is true, so every
@@ -288,7 +288,7 @@ departmentBrandRouter.post(
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return res.status(400).json({ error: "Enter a valid e-mail address." });
       if (!fullName) return res.status(404).json({ error: "This person has no account yet. Type their full name as well, and an account will be created." });
       if ((await pool.query("SELECT 1 FROM staff WHERE lower(email) = $1", [email])).rowCount) return res.status(409).json({ error: "That e-mail already belongs to an account in another institution." });
-      const hash = await bcrypt.hash("varsitor", 10);
+      const hash = await bcrypt.hash("campusa", 10);
       person = (await pool.query(
         "INSERT INTO staff (institution_id, email, password_hash, full_name, department_id) VALUES ($1,$2,$3,$4,$5) RETURNING id, department_id",
         [d.institution_id, email, hash, fullName, d.id]
@@ -299,7 +299,7 @@ departmentBrandRouter.post(
       sendMail({
         to: email,
         subject: `Welcome to ${shown(d)}`,
-        text: `Hello ${fullName},\n\nYou have been added to ${shown(d)}, part of ${inst.name}, on Varsitor.\n\nSign in with this e-mail address and the temporary password: varsitor\nYou can choose your own password afterwards with "Forgot password" on the sign-in page.\n${link ? `\nSign in here: ${link}\n` : ""}`,
+        text: `Hello ${fullName},\n\nYou have been added to ${shown(d)}, part of ${inst.name}, on Campusa.\n\nSign in with this e-mail address and the temporary password: campusa\nYou can choose your own password afterwards with "Forgot password" on the sign-in page.\n${link ? `\nSign in here: ${link}\n` : ""}`,
       }).catch(() => {});
     }
     if (!person) return res.status(404).json({ error: "No staff member in this institution has that e-mail address." });
@@ -313,7 +313,7 @@ departmentBrandRouter.post(
         sendMail({
           to: email,
           subject: `You were added to ${shown(d)}`,
-          text: `Hello,\n\nYou have been added to ${shown(d)}, part of ${inst2.name}, on Varsitor.\n\nSign in as usual. At the top of your dashboard, choose ${shown(d)} in the department switch to work as that department. You can leave it there at any time.`,
+          text: `Hello,\n\nYou have been added to ${shown(d)}, part of ${inst2.name}, on Campusa.\n\nSign in as usual. At the top of your dashboard, choose ${shown(d)} in the department switch to work as that department. You can leave it there at any time.`,
         }).catch(() => {});
       }
     }

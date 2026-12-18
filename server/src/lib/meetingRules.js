@@ -145,7 +145,7 @@ export async function institutionLabel(institutionId) {
   return { id: i.id, name: i.name, shortName: i.short_name || "", logoPath: i.logo_key ? `/logo/${i.id}` : null };
 }
 export function meetingDisplayName(inst, audience) {
-  const base = inst ? (inst.shortName || inst.name) : "Varsitor";
+  const base = inst ? (inst.shortName || inst.name) : "Campusa";
   return `${base} ${audience === "staff" ? "Staff Meeting" : "Meeting"}`;
 }
 

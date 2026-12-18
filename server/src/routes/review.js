@@ -7,7 +7,7 @@
 //    disagreements become conflicts that a lead resolves; full-text exclusions need a reason
 //  - Cohen's kappa and agreement per stage, progress per reviewer, PRISMA 2020 flow counts, exports (CSV, RIS)
 // Package 2 (routes in reviewMore.js): full-text PDFs, finding free full text, data extraction, risk-of-bias judgements.
-// Open to all Varsitor staff and students unless the platform admin turns it off (tool lock "review").
+// Open to all Campusa staff and students unless the platform admin turns it off (tool lock "review").
 import { Router } from "express";
 import crypto from "crypto";
 import { pool } from "../db/pool.js";

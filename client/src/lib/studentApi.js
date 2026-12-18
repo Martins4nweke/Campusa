@@ -6,8 +6,8 @@
 import { rememberFromResponse, getDeviceId } from "./sessionToken.js";
 
 const BASE = import.meta.env.VITE_API_URL || "/api";
-const TOKEN_KEY = "varsitor_student_token";
-const STUDENT_KEY = "varsitor_student";
+const TOKEN_KEY = "campusa_student_token";
+const STUDENT_KEY = "campusa_student";
 
 export function getStudentToken() {
   return localStorage.getItem(TOKEN_KEY);
@@ -175,7 +175,7 @@ export const studentApi = {
     return authedFetch("/student/transcript/receipt", { method: "POST", body: form });
   },
 
-  // Official transcript (see varsitor-pending-corrections.md Section B)
+  // Official transcript (see campusa-pending-corrections.md Section B)
   // — the institution-to-institution copy, grouped with Student
   // transcript above under one "Transcript Request" area on the
   // student portal. A student can have several open at once (one per
@@ -191,7 +191,7 @@ export const studentApi = {
   },
   getOfficialTranscriptHistory: () => authedFetch("/student/official-transcript/history"),
 
-  // Verification of Academic Records (see varsitor-pending-corrections.md
+  // Verification of Academic Records (see campusa-pending-corrections.md
   // Section H) — an external body asks the University to confirm a
   // student's records are authentic. Same "fee lookup, request, receipt,
   // history" shape as Official transcript, one flat university-wide fee

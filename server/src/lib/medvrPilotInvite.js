@@ -133,7 +133,7 @@ export async function sweepPilotReminders() {
 }
 
 // ---------- lecturers (2026-11-15) ----------
-// Same invitation as students, without anything about a camera: an optional notice in Varsitor
+// Same invitation as students, without anything about a camera: an optional notice in Campusa
 // (shown with the staff announcements), an optional email, and one automatic reminder after a few days.
 export const STAFF_NOTICE_TITLE = "You are invited to the Ossevia pilot";
 export const STAFF_NOTICE_BODY = "You've been invited to try Ossevia, the 3D lab, while it is closed to other staff. Open it from Prepare a lecture and read the short consent screen. Taking part is your choice.";
@@ -153,7 +153,7 @@ function staffEmailParts(name, reminder) {
     "You may later be invited to a short anonymous survey, which you can decline.",
     "You can leave the pilot at any time, and your pilot records are then deleted.",
   ];
-  const how = "To take part, sign in to Varsitor, open Prepare a lecture (or the 3D lab in a live lecture) and read the consent screen. You join only if you choose to agree.";
+  const how = "To take part, sign in to Campusa, open Prepare a lecture (or the 3D lab in a live lecture) and read the consent screen. You join only if you choose to agree.";
   const text = [`Hello ${name},`, intro, "What to know before you decide:\n- " + points.join("\n- "), how, link ? `Open Ossevia: ${link}` : ""].filter(Boolean).join("\n\n");
   const html = `<p>Hello ${esc(name)},</p><p>${esc(intro)}</p><p><strong>What to know before you decide:</strong></p><ul>${points.map((p) => `<li>${esc(p)}</li>`).join("")}</ul><p>${esc(how)}</p>` +
     (link ? `<p><a href="${esc(link)}">Open Ossevia</a></p>` : "");

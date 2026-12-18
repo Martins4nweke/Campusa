@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-// A small, gold "Download template" button (the gold of the Varsitor logo). Give it either `csv`
+// A small, gold "Download template" button (the gold of the Campusa logo). Give it either `csv`
 // text to save as `filename`, or an async `onDownload` that does its own saving.
 export function saveCsv(filename, text) {
   const blob = new Blob(["\ufeff" + text], { type: "text/csv;charset=utf-8" });

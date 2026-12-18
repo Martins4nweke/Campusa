@@ -8,7 +8,7 @@
 //   PAYSTACK_SECRET_KEY    the secret key from the Paystack dashboard
 //   PAYSTACK_CURRENCY      NGN (default) or USD, whatever your Paystack account can charge
 //   USD_NGN_RATE           naira per dollar, needed when the currency is NGN (e.g. 1500)
-//   APP_URL                the website address, for the "return to Varsitor" link
+//   APP_URL                the website address, for the "return to Campusa" link
 import crypto from "node:crypto";
 import { pool } from "../db/pool.js";
 import { PERSONAL_PLANS, DEPARTMENT_PLANS, SUITE, AI_TOPUP } from "./pricing.js";

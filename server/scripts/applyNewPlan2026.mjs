@@ -8,7 +8,7 @@
 //   3. moves every course to its final day and time (and locks it);
 //   4. sets each course's lecturers as on your allocation sheets, and who teaches which week (104 weeks change);
 //   5. sets each lecturer's main (clinical) day and second day.
-// Before changing anything it checks: every week against what is in Varsitor now, that nobody is in two places at once,
+// Before changing anything it checks: every week against what is in Campusa now, that nobody is in two places at once,
 // that nobody is in two courses of the same level at once, and that every session is on a day the lecturer teaches.
 // If anything does not match, nothing is changed: send me the report.
 import "dotenv/config";
@@ -37,7 +37,7 @@ try {
   for (const t of tts) {
     try {
       const f = (await pool.query("SELECT finalised_at FROM tt_timetables WHERE id = $1", [t.id])).rows[0];
-      if (f && f.finalised_at) problems.push("the timetable is marked Final (locked): unlock it in Varsitor first, then run this again");
+      if (f && f.finalised_at) problems.push("the timetable is marked Final (locked): unlock it in Campusa first, then run this again");
     } catch { /* the Final/lock feature is not installed yet */ }
   }
   const T = tts[0];
@@ -46,7 +46,7 @@ try {
   const cids = [...new Set(items.map((x) => x.it.courseId).filter(Boolean))];
   const outs = new Map((await pool.query("SELECT course_id, weeks FROM tt_outlines WHERE course_id = ANY($1)", [cids])).rows.map((r) => [r.course_id, Array.isArray(r.weeks) ? r.weeks : []]));
   const need = new Set([...Object.keys(PLAN.main), ...PLAN.weeks.flatMap((c) => [c.from, c.to]), ...Object.values(PLAN.lecturers).flat()]);
-  for (const n of need) if (!idByName.has(n)) problems.push(`no lecturer named "${n}" in Varsitor`);
+  for (const n of need) if (!idByName.has(n)) problems.push(`no lecturer named "${n}" in Campusa`);
   // ---- 1. remove / add courses
   console.log("1. Courses taken off the timetable");
   const removeSet = new Set();
@@ -56,7 +56,7 @@ try {
   for (const [code, a] of Object.entries(PLAN.add)) {
     if (byCode.has(code)) { console.log(`   ${code}: already on the timetable`); continue; }
     const cid = idOfCode.get(code);
-    if (!cid) { problems.push(`${code} is not a course in Varsitor`); continue; }
+    if (!cid) { problems.push(`${code} is not a course in Campusa`); continue; }
     const it = { key: "c" + cid.replace(/-/g, "").slice(0, 8), code, courseId: cid, title: a.title, level: a.level, hoursPerWeek: a.hoursPerWeek, external: true, practical: false, venue: "", lecturers: [], slots: [] };
     added.push(it); items.push({ it, code }); byCode.set(code, { it, code });
     console.log(`   ${code}: ${a.title} (${a.hoursPerWeek} h/week)`);
@@ -84,7 +84,7 @@ try {
   console.log("\n4. Teaching weeks");
   const next = new Map([...outs].map(([k, w]) => [k, w.map((y) => ({ ...y }))]));
   const touched = new Set();
-  // Every taught week is set to the final plan (what the outlines in Varsitor have today does not matter)
+  // Every taught week is set to the final plan (what the outlines in Campusa have today does not matter)
   let diff = 0;
   for (const [code, wk] of Object.entries(TARGET)) {
     const x = byCode.get(code);
@@ -92,7 +92,7 @@ try {
     for (const y of next.get(x.it.courseId) || []) {
       const name = wk[String(y.week)]; if (!name) continue;
       const id = idByName.get(name);
-      if (!id) { problems.push(`${name} is not found in Varsitor`); continue; }
+      if (!id) { problems.push(`${name} is not found in Campusa`); continue; }
       if (y.lecturerId !== id) { y.lecturerId = id; diff++; touched.add(code); }
     }
   }
@@ -126,10 +126,10 @@ try {
     console.log("\nNOTHING WILL BE CHANGED. These did not match the plan:");
     for (const p of problems.slice(0, 80)) console.log("  - " + p);
     if (problems.length > 80) console.log(`  ... and ${problems.length - 80} more`);
-    console.log("Send me this report and I will adjust the plan to what is in Varsitor now.");
+    console.log("Send me this report and I will adjust the plan to what is in Campusa now.");
   } else if (!APPLY) {
     console.log("\nEverything matches. Run again with --apply to make the changes.");
-    console.log("Afterwards: upload the Word outlines (step 3), then in Varsitor press Update the department (do NOT press Place automatically).");
+    console.log("Afterwards: upload the Word outlines (step 3), then in Campusa press Update the department (do NOT press Place automatically).");
   } else {
     const c = await pool.connect();
     try {
@@ -154,7 +154,7 @@ try {
         await c.query("UPDATE tt_outlines SET weeks = $2, updated_at = now() WHERE course_id = $1", [cid, JSON.stringify(next.get(cid))]);
       }
       await c.query("COMMIT");
-      console.log("\nDone. Hard-refresh Varsitor (Ctrl+Shift+R). Next: upload the Word outlines, then Update the department. Do not press Place automatically.");
+      console.log("\nDone. Hard-refresh Campusa (Ctrl+Shift+R). Next: upload the Word outlines, then Update the department. Do not press Place automatically.");
     } catch (e) { await c.query("ROLLBACK"); throw e; } finally { c.release(); }
   }
 } catch (e) { console.error(e.message); process.exitCode = 1; } finally { await pool.end(); }

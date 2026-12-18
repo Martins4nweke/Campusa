@@ -45,7 +45,7 @@ dotenv.config();
 // anyone forge a valid token for any account. Refuse to start in
 // production with it unset or left at that default, rather than silently
 // running insecurely. Local dev (no NODE_ENV=production) is unaffected.
-const INSECURE_DEFAULT_JWT_SECRET = "varsitor-dev-secret-change-me";
+const INSECURE_DEFAULT_JWT_SECRET = "campusa-dev-secret-change-me";
 if (process.env.NODE_ENV === "production") {
   const secret = process.env.JWT_SECRET;
   if (!secret || !secret.trim() || secret === INSECURE_DEFAULT_JWT_SECRET) {
@@ -214,5 +214,5 @@ const server = http.createServer(app);
 attachSignaling(server); // WebRTC signaling relay, mounted at /ws on the same port
 
 server.listen(PORT, () => {
-  console.log(`Varsitor server listening on http://localhost:${PORT} (HTTP + /ws signaling)`);
+  console.log(`Campusa server listening on http://localhost:${PORT} (HTTP + /ws signaling)`);
 });

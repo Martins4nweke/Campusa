@@ -32,6 +32,6 @@ try {
   else if (!APPLY) console.log("\nRun again with --apply to make the change.");
   else {
     for (const p of plan) await pool.query("UPDATE tt_timetables SET items = $2, updated_at = now() WHERE id = $1", [p.t.id, JSON.stringify(p.next)]);
-    console.log("\nDone. Reload Varsitor.");
+    console.log("\nDone. Reload Campusa.");
   }
 } catch (e) { console.error(e.message); process.exitCode = 1; } finally { await pool.end(); }

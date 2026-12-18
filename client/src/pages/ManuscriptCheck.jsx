@@ -419,7 +419,7 @@ export default function ManuscriptCheck({ mode }) {
                     />
                   </label>
                 </div>
-                <p className="thx-small">Your file isn't kept, and it's never sent to an AI: Varsitor reads it and saves only the report.</p>
+                <p className="thx-small">Your file isn't kept, and it's never sent to an AI: Campusa reads it and saves only the report.</p>
               </>
             )}
           </section>
@@ -585,7 +585,7 @@ function FixBox({ mode, result, onClose, onFixed }) {
           <input type="checkbox" checked={tracked} onChange={(e) => setTracked(e.target.checked)} />
           <span>Show the fixes as tracked changes</span>
         </label>
-        <p className="thx-small">Varsitor doesn't keep your file, so choose it again: the same file you checked ({result.fileName}).</p>
+        <p className="thx-small">Campusa doesn't keep your file, so choose it again: the same file you checked ({result.fileName}).</p>
         {err && <p className="thx-err">{err}</p>}
         <div className="thx-actions" style={{ justifyContent: "flex-end" }}>
           <button className="btn" onClick={onClose}>

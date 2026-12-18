@@ -1,7 +1,7 @@
 // See client/src/lib/api.js for why this isn't just "/api" anymore.
 const BASE = import.meta.env.VITE_API_URL || "/api";
-const TOKEN_KEY = "varsitor_staff_token";
-const STAFF_KEY = "varsitor_staff";
+const TOKEN_KEY = "campusa_staff_token";
+const STAFF_KEY = "campusa_staff";
 
 export function getToken() {
   return localStorage.getItem(TOKEN_KEY);
@@ -499,7 +499,7 @@ export const staffApi = {
     authedJson(`/staff/courses/${courseId}/roster/${rosterId}/drop-request`, "PATCH", { approve }),
 
   // ---- Results: compact list + detail modal, raw-score entry, bulk
-  // upload (see varsitor-pending-corrections.md "C. Results entry, bulk
+  // upload (see campusa-pending-corrections.md "C. Results entry, bulk
   // upload & role-based results UI", decided 2026-09-29) ----
 
   // Coordinator — narrow, single-course scope.
@@ -939,7 +939,7 @@ export const staffApi = {
   verifyTranscriptReference: (ref) => authedFetch(`/registrar/transcript-requests/verify/${encodeURIComponent(ref)}`),
   viewTranscript: (requestId) => openResultSheet(`/registrar/transcript-requests/${requestId}/view.pdf`),
 
-  // Official transcript (see varsitor-pending-corrections.md Section B)
+  // Official transcript (see campusa-pending-corrections.md Section B)
   // — institution-to-institution copy, same Accounts-confirms/
   // Registrar-or-Exams&Records-sends shape as Transcript above, but its
   // own table/routes since a student can have several of these open at
@@ -952,7 +952,7 @@ export const staffApi = {
   rejectOfficialTranscript: (requestId, reason) =>
     authedJson(`/registrar/official-transcript-requests/${requestId}/reject`, "PATCH", { reason }),
 
-  // Verification of Academic Records (see varsitor-pending-corrections.md
+  // Verification of Academic Records (see campusa-pending-corrections.md
   // Section H) — an external body's authenticity check, same
   // Accounts-confirms/Registrar-sends shape, Registrar/VC only (no
   // Exams & Records reviewer here, unlike Official transcript).

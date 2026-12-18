@@ -90,6 +90,6 @@ export async function envelopesPdf({ trial, items, part }) {
       }
     });
   }
-  doc.getPages().forEach((p, k) => p.drawText(safe(`${title} · Msiri version 1.0 (Varsitor) · ${part === "cards" ? "CONFIDENTIAL - for the person who fills the envelopes" : part === "log" ? "Envelope log" : "Envelope labels"} · Page ${k + 1} of ${doc.getPageCount()}`), { x: M, y: 16, size: 7, font, color: GREY }));
+  doc.getPages().forEach((p, k) => p.drawText(safe(`${title} · Msiri version 1.0 (Campusa) · ${part === "cards" ? "CONFIDENTIAL - for the person who fills the envelopes" : part === "log" ? "Envelope log" : "Envelope labels"} · Page ${k + 1} of ${doc.getPageCount()}`), { x: M, y: 16, size: 7, font, color: GREY }));
   return Buffer.from(await doc.save());
 }

@@ -1,5 +1,5 @@
 // Cost tracing (2026-11-01): what each institution costs the platform this month, against what it pays.
-// LiveKit, Anthropic, OpenAI, Gemini and Supabase do not report per institution, so this is worked out from Varsitor's own
+// LiveKit, Anthropic, OpenAI, Gemini and Supabase do not report per institution, so this is worked out from Campusa's own
 // records (lecture and meeting times, participant-minutes, AI token counts, stored-file sizes) multiplied by the rates below.
 // THE RATES ARE ESTIMATES: set the real ones from your invoices with the COST_RATES environment variable on Render,
 // for example COST_RATES={"livekitPerMin":0.0004,"claudeInPerM":1,"claudeOutPerM":5} (any key left out keeps its default).

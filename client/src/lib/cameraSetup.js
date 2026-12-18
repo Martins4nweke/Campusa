@@ -71,4 +71,4 @@ export function describeCamera(stream) {
   return { label, facing };
 }
 
-export const FACE_CHECK_KEY = "varsitor:facecheck:";
+export const FACE_CHECK_KEY = "campusa:facecheck:";

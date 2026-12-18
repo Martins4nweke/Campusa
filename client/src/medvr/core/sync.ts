@@ -1,5 +1,5 @@
 // Live sync between the lecturer and students. Only small view-state messages travel;
-// the 3D models are downloaded once, before class. Transport-agnostic: Varsitor plugs in
+// the 3D models are downloaded once, before class. Transport-agnostic: Campusa plugs in
 // LiveKit (transports/livekit.ts); the demo uses an in-memory bus.
 
 import { ATLAS_SYSTEMS, LAYER_KEYS, type AtlasSystem, type AtlasView, type PlayValues, type ViewState } from './types';

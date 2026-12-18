@@ -43,8 +43,8 @@ try {
       [ids]
     )
   ).rows;
-  fs.writeFileSync(path.join(outDir, "varsitor-staff.csv"), "﻿" + csv(staff, ["institution", "department", "full_name"]));
-  fs.writeFileSync(path.join(outDir, "varsitor-courses.csv"), "﻿" + csv(courses, ["department", "code", "title", "level", "term", "credit_units"]));
+  fs.writeFileSync(path.join(outDir, "campusa-staff.csv"), "﻿" + csv(staff, ["institution", "department", "full_name"]));
+  fs.writeFileSync(path.join(outDir, "campusa-courses.csv"), "﻿" + csv(courses, ["department", "code", "title", "level", "term", "credit_units"]));
   console.log(`Wrote ${staff.length} staff and ${courses.length} courses to ${path.resolve(outDir)}`);
 } catch (e) {
   console.error("Export failed:", e.message);

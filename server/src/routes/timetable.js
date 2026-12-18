@@ -951,7 +951,7 @@ post("/courses/:cid/outline/read", upload.single("file"), async (req, res) => {
     }
   } else src = { tables: [], lines: String(req.body?.text || "").slice(0, 100000).split(/\r?\n/) };
   const weeks = outlineWeeks(src);
-  if (!weeks.length) throw bad(400, 'No weekly topics were found. Varsitor looks for a table with "Week" and "Topic" columns, or lines like "Week 1: Introduction".');
+  if (!weeks.length) throw bad(400, 'No weekly topics were found. Campusa looks for a table with "Week" and "Topic" columns, or lines like "Week 1: Introduction".');
   // match lecturer names to the course team first, then the department's staff
   const tm = (await team([course.id])).get(course.id) || [];
   const people = await q(
@@ -998,7 +998,7 @@ async function bulkOutlines(t, files, map, staff, apply) {
     rec.codeInFile = head?.code || null;
     const chosen = map?.[f.originalname];
     let hit = chosen ? { item: items.find((i) => i.courseId === chosen), exact: true } : head ? findItem(items, head.code) : null;
-    // a course that is in Varsitor for this session and term (often another department's, e.g. Pathology) but not yet on this timetable is added with its outline
+    // a course that is in Campusa for this session and term (often another department's, e.g. Pathology) but not yet on this timetable is added with its outline
     if (!hit?.item && head) {
       const cands = await q(
         `SELECT c.id, c.code, c.title, c.level, c.credit_units, c.department_id FROM courses c
@@ -1031,7 +1031,7 @@ async function bulkOutlines(t, files, map, staff, apply) {
     const weeks = outlineWeeks(src);
     if (!weeks.length) {
       rec.status = "noweeks";
-      rec.issues.push('No weekly topics were found (Varsitor looks for a table with "Week" and "Topic" columns).');
+      rec.issues.push('No weekly topics were found (Campusa looks for a table with "Week" and "Topic" columns).');
       continue;
     }
     let access;
@@ -1344,7 +1344,7 @@ get("/my.pdf", async (req, res) => {
       },
     });
   }
-  const buf = await timetablePdf({ title: "My timetable", subtitle: who?.institution || "", settings, pages, footer: `Made with Varsitor · ${new Date().toISOString().slice(0, 10)}` });
+  const buf = await timetablePdf({ title: "My timetable", subtitle: who?.institution || "", settings, pages, footer: `Made with Campusa · ${new Date().toISOString().slice(0, 10)}` });
   send(res, buf, "application/pdf", "My timetable.pdf");
 });
 // the department timetable, to print. ?layout=summary (default): per level, the grid and a table of who takes each session in each
@@ -1580,7 +1580,7 @@ get("/timetables/:id/pdf", async (req, res) => {
     subtitle: [inst?.name, v.department?.name, st.startDate ? `**teaching from ${new Date(`${st.startDate}T00:00:00Z`).toUTCString().slice(5, 16)}**, ${st.weeks} weeks` : null].filter(Boolean).join(" · "),
     settings: st,
     pages,
-    footer: layout === "progress" ? `Made with Varsitor · progress as at ${new Date().toLocaleString("en-GB", { timeZone: st.timezone, dateStyle: "medium", timeStyle: "short" })} (${st.timezone})` : `Made with Varsitor · ${v.status === "published" ? "added to the department" : "draft"} · ${new Date().toISOString().slice(0, 10)} · times in ${st.timezone}`,
+    footer: layout === "progress" ? `Made with Campusa · progress as at ${new Date().toLocaleString("en-GB", { timeZone: st.timezone, dateStyle: "medium", timeStyle: "short" })} (${st.timezone})` : `Made with Campusa · ${v.status === "published" ? "added to the department" : "draft"} · ${new Date().toISOString().slice(0, 10)} · times in ${st.timezone}`,
   });
   send(res, buf, "application/pdf", `${v.title}${wantLevel ? ` - ${wantLevel === "other" ? "other courses" : `${wantLevel} level`}` : ""}${oneWeek ? ` - week ${oneWeek}` : layout === "weeks" ? " - every week" : layout === "progress" ? ` - progress report${rangeTxt ? ` ${rangeTxt}` : ""}` : ""}.pdf`);
 });
@@ -1692,7 +1692,7 @@ timetableRouter.get(
       lecturers: [...new Set(tm.map((x) => names[x.staff_id]).filter(Boolean))],
       weeks: o.weeks.map((w) => ({ week: w.week, topic: w.topic, lecturer: names[w.lecturerId] || "" })),
       times: await weekTimes(course.id, req.student.institutionId),
-      footer: `Made with Varsitor · ${new Date().toISOString().slice(0, 10)}`,
+      footer: `Made with Campusa · ${new Date().toISOString().slice(0, 10)}`,
     });
     send(res, buf, "application/pdf", `${course.code} course outline.pdf`);
   })
@@ -1729,7 +1729,7 @@ timetableRouter.get(
       page.key.push([c.code, c.title, lect.join(", ")]);
       for (const s of it?.slots || []) page.sessions.push({ ...s, code: c.code, venue: s.venue || it.venue, lecturer: lect.slice(0, 2).join(", "), colour: k });
     });
-    const buf = await timetablePdf({ title: "My timetable", subtitle: me?.institution || "", settings: settings || cleanSettings({}), pages: [page], footer: `Made with Varsitor · ${new Date().toISOString().slice(0, 10)}${settings ? ` · times in ${settings.timezone}` : ""}` });
+    const buf = await timetablePdf({ title: "My timetable", subtitle: me?.institution || "", settings: settings || cleanSettings({}), pages: [page], footer: `Made with Campusa · ${new Date().toISOString().slice(0, 10)}${settings ? ` · times in ${settings.timezone}` : ""}` });
     send(res, buf, "application/pdf", "My timetable.pdf");
   })
 );

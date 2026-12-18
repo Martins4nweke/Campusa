@@ -1,5 +1,5 @@
-// Read only: saves who teaches each week of every 2026/2027 course outline in Varsitor into outline-weeks-dump.json (in the folder you run it from).
-// Send that file back so the Word outlines can be made to match what is in Varsitor. Nothing is changed in the database.
+// Read only: saves who teaches each week of every 2026/2027 course outline in Campusa into outline-weeks-dump.json (in the folder you run it from).
+// Send that file back so the Word outlines can be made to match what is in Campusa. Nothing is changed in the database.
 //   node scripts/dumpOutlineWeeks2026.mjs
 import "dotenv/config";
 import pg from "pg";

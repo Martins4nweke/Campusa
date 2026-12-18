@@ -1,4 +1,4 @@
-# Varsitor - push notifications (2026-10-06)
+# Campusa - push notifications (2026-10-06)
 # Adds: push sending on the server, the "Turn on notifications" bar, and the alerts
 # for live lectures, announcements, messages, exams and results.
 $ErrorActionPreference = "Stop"

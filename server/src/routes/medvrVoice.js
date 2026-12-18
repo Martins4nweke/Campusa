@@ -86,7 +86,7 @@ medvrVoiceRouter.post(
   })
 );
 
-// Shared by the Varsitor lecture route above and the Study live-lecture route (routes/studyLive.js).
+// Shared by the Campusa lecture route above and the Study live-lecture route (routes/studyLive.js).
 export async function sendVoiceSession(req, res, who) {
   const key = process.env.OPENAI_API_KEY;
   if (!key) return res.status(503).json({ error: "The speech service isn't set up on the server." });

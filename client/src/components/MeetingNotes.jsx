@@ -5,14 +5,14 @@ import { Icon } from "./MeetingIcons.jsx";
 import MicHelp, { micProblem } from "./MicHelp.jsx";
 
 // Meetings v2 stage B (2026-11-15): messages and voice notes that get through when the sound does not.
-// They go through the Varsitor server, not the sound connection. Anything sent while the phone is offline waits on the
+// They go through the Campusa server, not the sound connection. Anything sent while the phone is offline waits on the
 // phone (IndexedDB) and sends itself when the internet is back, even after the page is reopened. Each note has its own
 // id, so one sent twice is kept once. Voice notes are up to 60 seconds; a meeting holds up to 20 MB of them; all are
 // deleted when the meeting ends. If the platform admin switches "Voice notes" off, the room shows `fallback` instead
 // (the old live-only messages).
 const MAX_MS = 60000;
 const TOPIC = "mtg-notes"; // a one-byte "look now" sent over the sound connection when it is up, so others fetch at once
-const DBNAME = "varsitor-meeting-notes";
+const DBNAME = "campusa-meeting-notes";
 
 // ---------- the waiting list on this device ----------
 const memory = new Map();

@@ -647,7 +647,7 @@ function MethodsText({ d, dict }) {
   if (used.has("Zero-cell correction")) parts.push("A continuity correction of 0.5 was added to all cells of studies with zero events in a group.");
   if (d.groups.some((g) => g.kind !== "proportion")) parts.push(`Results were grouped into time windows (${dict.windows.map((w) => w.label.toLowerCase()).join("; ")}); when a study reported more than one result in a window, the latest time point was used.`);
   if (d.groups.some((g) => g.measure === "SMD")) parts.push("Where studies measured an outcome with different scales, the standardised mean difference (Hedges' g) was used.");
-  parts.push("All conversions were recorded in a harmonisation log (Supplementary file), produced with Jesse (Varsitor).");
+  parts.push("All conversions were recorded in a harmonisation log (Supplementary file), produced with Jesse (Campusa).");
   const text = parts.join(" ");
   return (
     <section className="thx-card">

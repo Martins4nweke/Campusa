@@ -1,4 +1,4 @@
-// Official transcript (see varsitor-pending-corrections.md "B.
+// Official transcript (see campusa-pending-corrections.md "B.
 // Transcript model — split into two distinct things", decided
 // 2026-09-28/29, built 2026-09-29) — the institution-to-institution
 // copy, distinct from transcript.js's existing "Student transcript"

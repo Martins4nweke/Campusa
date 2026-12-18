@@ -32,13 +32,13 @@ const roomOptions = (saver) => ({
 // that really fails is still repaired by LiveKit's normal reconnect.
 function keepInRoom(room) {
   const e = room?.engine;
-  if (e && typeof e.scheduleLostQualityReconnect === "function" && !e.__varsitorKeep) {
+  if (e && typeof e.scheduleLostQualityReconnect === "function" && !e.__campusaKeep) {
     e.scheduleLostQualityReconnect = () => {};
-    e.__varsitorKeep = true;
+    e.__campusaKeep = true;
   }
 }
 
-const SAVE_KEY = (code) => "varsitor:meet:" + code;
+const SAVE_KEY = (code) => "campusa:meet:" + code;
 const loadSaved = (code) => {
   try {
     const v = JSON.parse(localStorage.getItem(SAVE_KEY(code)) || "null");
@@ -55,7 +55,7 @@ const saveRejoin = (code, v) => {
     /* private browsing */
   }
 };
-const SAVER_KEY = "varsitor:meetingLowData"; // same key as before, so people keep their choice
+const SAVER_KEY = "campusa:meetingLowData"; // same key as before, so people keep their choice
 const storedSaver = () => {
   try {
     const v = localStorage.getItem(SAVER_KEY);
@@ -351,7 +351,7 @@ export default function MeetingRoom() {
           <strong>{title}</strong>
           {sub && <small>{sub}</small>}
         </div>
-        <span className="mr-brand">Varsitor</span>
+        <span className="mr-brand">Campusa</span>
       </header>
       {inRoom ? children : <div className="mr-lobby">{children}</div>}
     </div>
@@ -457,10 +457,10 @@ export default function MeetingRoom() {
         <h2>{saved?.kind === "guest" ? "Welcome back" : "Join the meeting"}</h2>
         {expired && (
           <p className="mtg-sub">
-            Your Varsitor sign-in on this device had expired. <a href={`/${expired}/login`}>Sign in again</a> to join as yourself, or join as a guest.
+            Your Campusa sign-in on this device had expired. <a href={`/${expired}/login`}>Sign in again</a> to join as yourself, or join as a guest.
           </p>
         )}
-        <p className="mtg-sub">No Varsitor account needed. No e-mail is sent to you. You join muted{info.approval ? ", after the host lets you in" : ""}.</p>
+        <p className="mtg-sub">No Campusa account needed. No e-mail is sent to you. You join muted{info.approval ? ", after the host lets you in" : ""}.</p>
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" autoComplete="name" className="mtg-input" required />
         <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Your e-mail address" type="email" autoComplete="email" className="mtg-input" required />
         <label className="mr-check">

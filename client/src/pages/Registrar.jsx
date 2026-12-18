@@ -72,7 +72,7 @@ export default function Registrar() {
   // Official transcript + Verification of Academic Records — same
   // "payment-confirmed, awaiting Registrar/VC" queue shape as Transcript
   // above, just their own tables/routes (see
-  // varsitor-pending-corrections.md Sections B/H).
+  // campusa-pending-corrections.md Sections B/H).
   const [officialTranscriptRequests, setOfficialTranscriptRequests] = useState([]);
   const [officialTranscriptRejectReasons, setOfficialTranscriptRejectReasons] = useState({});
   const [academicVerificationRequests, setAcademicVerificationRequests] = useState([]);

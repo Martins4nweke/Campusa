@@ -3,14 +3,14 @@
 import Brand from "../components/Brand.jsx";
 import "./FrontDoor.css";
 
-const OPERATORS = { varsitor: "Varsitor", ossevia: "DivineTech" }; // put the registered business names here once registered
+const OPERATORS = { campusa: "Campusa", ossevia: "DivineTech" }; // put the registered business names here once registered
 const UPDATED = "17 November 2026";
 
 // product "ossevia": the standalone Ossevia site (Nigeria and South Africa, individuals as well as institutions).
-export default function Terms({ product = "varsitor" }) {
+export default function Terms({ product = "campusa" }) {
   const oss = product === "ossevia";
-  const NAME = oss ? "Ossevia" : "Varsitor";
-  const OPERATOR = OPERATORS[oss ? "ossevia" : "varsitor"];
+  const NAME = oss ? "Ossevia" : "Campusa";
+  const OPERATOR = OPERATORS[oss ? "ossevia" : "campusa"];
   return (
     <main className="terms">
       <a href="/" aria-label={`${NAME} home`}>
@@ -28,9 +28,9 @@ export default function Terms({ product = "varsitor" }) {
         </p>
       ) : (
       <p>
-        Varsitor is currently offered only to universities, colleges and other educational institutions established in Nigeria, and to their staff,
+        Campusa is currently offered only to universities, colleges and other educational institutions established in Nigeria, and to their staff,
         students, applicants and invited guests. {OPERATOR} adds each institution itself; an institution cannot sign itself up. People outside an
-        institution may use Varsitor only through a link or code that the institution gave them (for example a meeting, exam or application link).
+        institution may use Campusa only through a link or code that the institution gave them (for example a meeting, exam or application link).
       </p>
       )}
 
@@ -50,7 +50,7 @@ export default function Terms({ product = "varsitor" }) {
       {!oss && <>
       <h2>4. Examinations</h2>
       <p>
-        During an online examination Varsitor may check that the examinee is present (through the camera) and ask the examinee to share the screen,
+        During an online examination Campusa may check that the examinee is present (through the camera) and ask the examinee to share the screen,
         as set by the institution. The examinee is told this before the exam starts. Decisions about results and misconduct are made by the
         institution, not by {OPERATOR}.
       </p>
@@ -60,7 +60,7 @@ export default function Terms({ product = "varsitor" }) {
       <p>
         {oss
           ? `${OPERATOR} processes personal information to provide Ossevia, in line with the Nigeria Data Protection Act 2023 and, for people in South Africa, the Protection of Personal Information Act 2013 (POPIA).`
-          : `${OPERATOR} processes personal information on behalf of each institution, to provide Varsitor to it, and in line with the Nigeria Data Protection Act 2023. Questions about your records should go first to your institution.`}
+          : `${OPERATOR} processes personal information on behalf of each institution, to provide Campusa to it, and in line with the Nigeria Data Protection Act 2023. Questions about your records should go first to your institution.`}
       </p>
 
       <h2>6. Content</h2>

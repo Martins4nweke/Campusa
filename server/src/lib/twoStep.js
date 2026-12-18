@@ -5,7 +5,7 @@ import jwt from "jsonwebtoken";
 import { pool } from "../db/pool.js";
 import { verifyCode } from "./totp.js";
 
-const SECRET = process.env.JWT_SECRET || "varsitor-dev-secret-change-me";
+const SECRET = process.env.JWT_SECRET || "campusa-dev-secret-change-me";
 
 // Adds the columns the first time they are needed. Safe to run again.
 let columnsReady = null;
@@ -30,7 +30,7 @@ export function ensureTwoStepColumns() {
 
 // ---- secret at rest: AES-256-GCM ----
 function dataKey() {
-  return crypto.createHash("sha256").update("varsitor-2fa:" + (process.env.TOTP_ENCRYPTION_KEY || SECRET)).digest();
+  return crypto.createHash("sha256").update("campusa-2fa:" + (process.env.TOTP_ENCRYPTION_KEY || SECRET)).digest();
 }
 export function encryptSecret(plain) {
   const iv = crypto.randomBytes(12);
@@ -50,7 +50,7 @@ export function decryptSecret(stored) {
 // Signed with a DIFFERENT key from sign-in tokens, so it can never be used
 // as a signed-in session on its own.
 function mfaKey() {
-  return crypto.createHmac("sha256", SECRET).update("varsitor-mfa-pass").digest();
+  return crypto.createHmac("sha256", SECRET).update("campusa-mfa-pass").digest();
 }
 export function signMfaToken(staffId) {
   return jwt.sign({ purpose: "mfa", staffId }, mfaKey(), { expiresIn: "5m" });

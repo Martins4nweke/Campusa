@@ -24,7 +24,7 @@ export default function Subscription({ mode: modeProp = "auto" }) {
   let mode = modeProp;
   if (mode === "auto") {
     let saved = null;
-    try { saved = sessionStorage.getItem("varsitor_sub_mode"); } catch { /* ignore */ }
+    try { saved = sessionStorage.getItem("campusa_sub_mode"); } catch { /* ignore */ }
     mode = saved === "student" || (!getToken() && getStudentToken()) ? "student" : "staff";
   }
   const staff = mode === "staff" ? getStoredStaff() : null;
@@ -86,7 +86,7 @@ export default function Subscription({ mode: modeProp = "auto" }) {
     setError(null);
     setNotice(null);
     try {
-      try { sessionStorage.setItem("varsitor_sub_mode", mode); } catch { /* ignore */ }
+      try { sessionStorage.setItem("campusa_sub_mode", mode); } catch { /* ignore */ }
       const r = await subscriptionApi.checkout(mode, billing);
       if (r.url) {
         window.location.href = r.url;
@@ -105,7 +105,7 @@ export default function Subscription({ mode: modeProp = "auto" }) {
     setError(null);
     setNotice(null);
     try {
-      try { sessionStorage.setItem("varsitor_sub_mode", mode); } catch { /* ignore */ }
+      try { sessionStorage.setItem("campusa_sub_mode", mode); } catch { /* ignore */ }
       const r = await subscriptionApi.aiTopUp(mode);
       if (r.url) {
         window.location.href = r.url;

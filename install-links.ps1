@@ -1,4 +1,4 @@
-# Varsitor - Lecture and exam links: spaces fixed, optional short public address 2026-10-06
+# Campusa - Lecture and exam links: spaces fixed, optional short public address 2026-10-06
 # Files: see the path table Claude sent with this installer.
 $ErrorActionPreference = "Stop"
 $root = "C:\Users\USER\Projects\invigil-app"

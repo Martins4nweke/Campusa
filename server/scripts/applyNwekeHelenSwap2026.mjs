@@ -3,7 +3,7 @@
 // Nothing is changed unless you add --apply.
 //   node scripts/applyNwekeHelenSwap2026.mjs            report only
 //   node scripts/applyNwekeHelenSwap2026.mjs --apply    make the change
-// It first checks every week against what is in Varsitor now, that nobody is in two places at once, and that every session stays on a day
+// It first checks every week against what is in Campusa now, that nobody is in two places at once, and that every session stays on a day
 // the lecturer teaches on. If anything does not match, nothing is changed: send me the report.
 import "dotenv/config";
 import pg from "pg";
@@ -31,7 +31,7 @@ try {
   const cids = [...new Set(items.map((x) => x.it.courseId).filter(Boolean))];
   const outs = new Map((await pool.query("SELECT course_id, weeks FROM tt_outlines WHERE course_id = ANY($1)", [cids])).rows.map((r) => [r.course_id, Array.isArray(r.weeks) ? r.weeks : []]));
   const need = [...new Set([...Object.keys(PLAN.main), ...Object.keys(PLAN.second), ...PLAN.weeks.flatMap((c) => [c.from, c.to])])];
-  for (const n of need) if (!idByName.has(n)) problems.push(`no lecturer named "${n}" in Varsitor`);
+  for (const n of need) if (!idByName.has(n)) problems.push(`no lecturer named "${n}" in Campusa`);
   // ---- 1. clinical days
   console.log("Clinical days are not changed by this script.");
   // ---- 3. session moves
@@ -88,10 +88,10 @@ try {
     console.log("\nNOTHING WILL BE CHANGED. These did not match the plan:");
     for (const p of problems.slice(0, 60)) console.log("  - " + p);
     if (problems.length > 60) console.log(`  ... and ${problems.length - 60} more`);
-    console.log("Send me this report and I will adjust the plan to what is in Varsitor now.");
+    console.log("Send me this report and I will adjust the plan to what is in Campusa now.");
   } else if (!APPLY) {
     console.log("\nEverything matches. Run again with --apply to make the changes.");
-    console.log("Afterwards: in Varsitor, Update the department (do NOT press Place automatically).");
+    console.log("Afterwards: in Campusa, Update the department (do NOT press Place automatically).");
   } else {
     const c = await pool.connect();
     try {
@@ -107,7 +107,7 @@ try {
         await c.query("UPDATE tt_outlines SET weeks = $2, updated_at = now() WHERE course_id = $1", [cid, JSON.stringify(next.get(cid))]);
       }
       await c.query("COMMIT");
-      console.log("\nDone. Hard-refresh Varsitor (Ctrl+Shift+R). Do not press Place automatically: go to step 4, Update the department.");
+      console.log("\nDone. Hard-refresh Campusa (Ctrl+Shift+R). Do not press Place automatically: go to step 4, Update the department.");
     } catch (e) { await c.query("ROLLBACK"); throw e; } finally { c.release(); }
   }
 } catch (e) { console.error(e.message); process.exitCode = 1; } finally { await pool.end(); }

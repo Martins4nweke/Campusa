@@ -98,7 +98,7 @@ export default function StaffMessages() {
         .filter((c) => c.lastAt)
         .map((c) => ({ kind: "staff", id: c.id, fullName: c.fullName, sub: c.relationship, lastMessage: c.lastMessage, lastAt: c.lastAt, unread: c.unread })),
       ...(platformThread && platformThread.lastAt
-        ? [{ kind: "platform", id: "platform", fullName: "Platform admin", sub: "Varsitor", lastMessage: platformThread.lastMessage, lastAt: platformThread.lastAt, unread: platformThread.unread }]
+        ? [{ kind: "platform", id: "platform", fullName: "Platform admin", sub: "Campusa", lastMessage: platformThread.lastMessage, lastAt: platformThread.lastAt, unread: platformThread.unread }]
         : []),
       ...studentThreads.map((t) => ({
         kind: "student",
@@ -123,7 +123,7 @@ export default function StaffMessages() {
   const platformLink = params.get("platform");
   useEffect(() => {
     if (platformLink && getStoredStaff()?.isInstitutionCoordinator) {
-      setActive({ kind: "platform", id: "platform", fullName: "Platform admin", sub: "Varsitor" });
+      setActive({ kind: "platform", id: "platform", fullName: "Platform admin", sub: "Campusa" });
       setTab("inbox");
     }
   }, [platformLink]);
@@ -242,7 +242,7 @@ export default function StaffMessages() {
       <DirectThread
         threadId="platform"
         myKind="me"
-        title="Platform admin · Varsitor"
+        title="Platform admin · Campusa"
         load={() => staffApi.platformMsgThread()}
         send={(text) => staffApi.platformMsgSend(text).then((r) => { refreshInbox(); return r; })}
         labelFor={(m) => (m.sender_kind === "me" ? "You" : "Platform admin")}
@@ -291,7 +291,7 @@ export default function StaffMessages() {
                 <button
                   className="btn"
                   onClick={() => {
-                    setActive({ kind: "platform", id: "platform", fullName: "Platform admin", sub: "Varsitor" });
+                    setActive({ kind: "platform", id: "platform", fullName: "Platform admin", sub: "Campusa" });
                     setTab("inbox");
                   }}
                 >

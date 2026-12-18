@@ -143,7 +143,7 @@ export async function rulesPdf({ rules: r, institution, department, label, versi
     title: `${cap(work)} format rules: ${label}`,
     sub: draft ? `DRAFT (not yet published) · ${date(new Date())}` : `Version ${version} · approved by ${approvedBy || "the department"} · ${date(approvedAt || new Date())}`,
   });
-  w.text(`Your ${work} must follow these rules. Before you submit, check your Word file in Varsitor (My account > Tools > Thesis format checker): it finds anything that doesn't follow them and tells you where.`, { size: 10 });
+  w.text(`Your ${work} must follow these rules. Before you submit, check your Word file in Campusa (My account > Tools > Thesis format checker): it finds anything that doesn't follow them and tells you where.`, { size: 10 });
 
   w.heading("1. Page layout");
   const m = r.page.margins;
@@ -217,7 +217,7 @@ export async function rulesPdf({ rules: r, institution, department, label, versi
   w.heading("9. Before you submit");
   for (const t of ["Accept or reject all tracked changes and delete all comments.", "Update the table of contents and the lists of tables and figures.", "Remove highlighting and placeholder text such as \"[insert]\" or \"XXX\".", 'Check that no cross-reference shows "Error! Reference source not found".']) w.bullet(t);
 
-  w.footer(`${institution} · ${label} rules ${draft ? "(draft)" : `v${version}`} · made by Varsitor from the rules the checker uses`);
+  w.footer(`${institution} · ${label} rules ${draft ? "(draft)" : `v${version}`} · made by Campusa from the rules the checker uses`);
   return Buffer.from(await doc.save());
 }
 
@@ -246,10 +246,10 @@ export async function reportPdf({ report, institution, department, label, versio
   }
   if (report.uncertain?.length) {
     w.heading("Lines treated as headings", 11);
-    w.text("These lines don't use Word's heading styles, so Varsitor treated them as headings because they are bold, in capitals or larger. If one isn't a heading, ignore the heading checks for it.", { size: 9, color: GREY });
+    w.text("These lines don't use Word's heading styles, so Campusa treated them as headings because they are bold, in capitals or larger. If one isn't a heading, ignore the heading checks for it.", { size: 9, color: GREY });
     for (const u of report.uncertain.slice(0, 25)) w.bullet(`${u.text} (${u.label}${u.page ? `, about page ${u.page}` : ""})`, { size: 9 });
   }
-  w.footer(`${institution} · Varsitor thesis format check · ${fileName}`);
+  w.footer(`${institution} · Campusa thesis format check · ${fileName}`);
   return Buffer.from(await doc.save());
 }
 
@@ -331,6 +331,6 @@ export async function certificatePdf({ institution, department, logo, work, titl
     page.drawText(safe(t), { x: qx + size + 16, y: ty, size: 10, font: /^(and|http)/.test(t) ? bold : font, color: INK });
     ty -= 15;
   }
-  page.drawText(safe("Issued by Varsitor for the department. It confirms the format and the confirmed final file, not the content or the grade."), { x: 60, y: 52, size: 8, font, color: GREY });
+  page.drawText(safe("Issued by Campusa for the department. It confirms the format and the confirmed final file, not the content or the grade."), { x: 60, y: 52, size: 8, font, color: GREY });
   return Buffer.from(await doc.save());
 }

@@ -1,4 +1,4 @@
-// Tool access (2026-11-23; staff / students and pilot added 2026-11-25). Every tool is open to all Varsitor users unless
+// Tool access (2026-11-23; staff / students and pilot added 2026-11-25). Every tool is open to all Campusa users unless
 // the platform admin closes it. Closing is per audience: staff, students, or both. Named people in a pilot keep access to
 // a closed tool. Stored in platform_settings 'tool_locks' as { msiri: true } (the old form: closed for both) or
 // { msiri: { staff: true, students: false } }. The pilot list is the table tool_pilot.

@@ -12,7 +12,7 @@ import { logoSrc } from "../lib/useInstitutionLogo.js";
 const BASE = import.meta.env.VITE_API_URL || "/api";
 const memo = new Map(); // SHORT -> { name, shortName, logoUrl } | null
 
-const STAFF_UNIVERSITY_KEY = "varsitor_staff_university";
+const STAFF_UNIVERSITY_KEY = "campusa_staff_university";
 
 // The ?u= on a university's own login link.
 export function universityFromLink() {

@@ -3,8 +3,8 @@
 import { rememberFromResponse, getDeviceId } from "./sessionToken.js";
 
 const BASE = import.meta.env.VITE_API_URL || "/api";
-const TOKEN_KEY = "varsitor_applicant_token";
-const SHORT_KEY = "varsitor_applicant_institution";
+const TOKEN_KEY = "campusa_applicant_token";
+const SHORT_KEY = "campusa_applicant_institution";
 
 export function getApplicantToken() {
   return localStorage.getItem(TOKEN_KEY);

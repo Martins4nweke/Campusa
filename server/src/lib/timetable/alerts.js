@@ -1,4 +1,4 @@
-// Timetable (2026-11-25, package 2): reminders and alerts, using what Varsitor already has.
+// Timetable (2026-11-25, package 2): reminders and alerts, using what Campusa already has.
 //  Reminders: rows in the existing course_reminders (linked to each lecture), so the existing sweep sends them in the
 //  app, by push and, when the timetable says so, by email, to the course's students and lecturers; they follow the
 //  lecture if its time changes, and go if it is removed. The timetable keeps only the next 8 days' reminders in place

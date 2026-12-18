@@ -1,4 +1,4 @@
-# Varsitor - new homepage with Request a quote (2026-10-06)
+# Campusa - new homepage with Request a quote (2026-10-06)
 # Removes prices, adds a quote form (staff range, students, hybrid/online) and a Blackboard-style design.
 # 
 $ErrorActionPreference = "Stop"

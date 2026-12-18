@@ -92,7 +92,7 @@ export const CHECKLISTS = {
       I("8", "Methods", "Give the eligibility criteria (study characteristics and report characteristics).", { where: "Settings › eligibility criteria" }),
       I("9", "Methods", "List the planned information sources with planned dates of coverage."),
       I("10", "Methods", "Give a draft search strategy for at least one database, so it could be repeated."),
-      I("11a", "Methods", "Describe how records and data will be managed during the review.", { where: "Jesse (Varsitor)" }),
+      I("11a", "Methods", "Describe how records and data will be managed during the review.", { where: "Jesse (Campusa)" }),
       I("11b", "Methods", "Describe the planned selection process (number of reviewers, phases).", { auto: "planSelection", where: "Write-up › selection process (protocol)" }),
       I("11c", "Methods", "Describe the planned data extraction (piloted forms, independently or in duplicate).", { where: "Write-up › data collection (protocol)" }),
       I("12", "Methods", "List and define the data items to be collected, and any assumptions.", { where: "Settings › extraction form" }),

@@ -54,7 +54,7 @@ export default function StaffResetPassword() {
       <div className="card onboard-card">
         <span className="eyebrow">Staff sign in</span>
         <h1 style={{ marginTop: 8 }}>Set a new password</h1>
-        <p className="onboard-lede">Choose a new password for your Varsitor staff account.</p>
+        <p className="onboard-lede">Choose a new password for your Campusa staff account.</p>
 
         {error && <div className="error-box">{error}</div>}
 

@@ -1,5 +1,5 @@
-# Varsitor - sharp logo + name link preview 2026-10-05
-# Files: client\index.html (changed); client\public\varsitor-lockup.png (new).
+# Campusa - sharp logo + name link preview 2026-10-05
+# Files: client\index.html (changed); client\public\campusa-lockup.png (new).
 $ErrorActionPreference = "Stop"
 $root = "C:\Users\USER\Projects\invigil-app"
 Set-Location $root
@@ -46,7 +46,7 @@ dWNoLWljb24iIGhyZWY9Ii9hcHBsZS10b3VjaC1pY29uLnBuZyIgLz4NCiAgPC9oZWFkPg0KICA8Ym9k
 PSJyb290Ij48L2Rpdj4NCiAgICA8c2NyaXB0IHR5cGU9Im1vZHVsZSIgc3JjPSIvc3JjL21haW4uanN4Ij48L3NjcmlwdD4NCiAg
 PC9ib2R5Pg0KPC9odG1sPg==
 '@ },
-@{ Path = "client\public\varsitor-lockup.png"; Before = "ANY"; After = "ANY"; Binary = $true; B64 = @'
+@{ Path = "client\public\campusa-lockup.png"; Before = "ANY"; After = "ANY"; Binary = $true; B64 = @'
 iVBORw0KGgoAAAANSUhEUgAABLAAAAJ2CAIAAADAIuwLAABYh0lEQVR42u3dd3gU1cKA8XNmazYVEnqH0EURpKmIiBRBwIoCIk3s
 vVwV1HuvXtRrQfGKXUBAKaL0Lk0sIIgovfeWAiFl+8z5/ljkQ9iEbcEE3t/D83z3S2ZmJ7O7cd/MzDkyL/+4AAAAAABcfDQOAQAA
 AAAQhAAAAAAAghAAAAAAQBACAAAAAAhCAAAAAABBCAAAAAAgCAEAAAAABCEAAAAAgCAEAAAAABCEAAAAAACCEAAAAABAEAIAAAAA

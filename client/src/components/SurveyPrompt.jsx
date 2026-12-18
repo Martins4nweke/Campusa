@@ -82,9 +82,9 @@ export default function SurveyPrompt({ kind }) {
       <div className="card" style={{ background: "var(--surface, #fff)", maxWidth: 560, width: "100%", maxHeight: "90vh", overflowY: "auto", padding: 20, borderRadius: 12 }} role="dialog" aria-modal="true">
         {step === "intro" && (
           <>
-            <span className="eyebrow">Help us improve Varsitor</span>
+            <span className="eyebrow">Help us improve Campusa</span>
             <h2 style={{ margin: "6px 0" }}>{survey.title}</h2>
-            <p className="dash-sub">{survey.intro || "A short survey about how Varsitor is working for you."}</p>
+            <p className="dash-sub">{survey.intro || "A short survey about how Campusa is working for you."}</p>
             <p className="dash-sub">It takes 2-3 minutes. Your answers are anonymous: we never see your name, only that you are staff or a student at your institution. It is completely optional.</p>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
               <button type="button" className="btn primary" onClick={() => setStep("form")}>Take the survey</button>
@@ -137,7 +137,7 @@ export default function SurveyPrompt({ kind }) {
         {step === "thanks" && (
           <>
             <h2 style={{ marginTop: 0 }}>Thank you!</h2>
-            <p className="dash-sub">Your feedback helps us make Varsitor better.</p>
+            <p className="dash-sub">Your feedback helps us make Campusa better.</p>
             <button type="button" className="btn primary" onClick={() => setSurvey(null)}>Continue</button>
           </>
         )}

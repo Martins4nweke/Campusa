@@ -1,6 +1,6 @@
-# Deploying Varsitor (Vercel + Render + Supabase)
+# Deploying Campusa (Vercel + Render + Supabase)
 
-This is a step-by-step checklist for taking Varsitor from "runs on my
+This is a step-by-step checklist for taking Campusa from "runs on my
 laptop" to a real deployment: **client on Vercel, server on Render,
 database + file storage on Supabase**. It assumes no prior familiarity
 with any of the three platforms beyond clicking around their websites —
@@ -18,7 +18,7 @@ Both Render (step 4) and Vercel (step 5) deploy by connecting to a git
 repo — they pull your code from there, not from your own computer
 directly. So before either platform can see this project, it needs to
 exist on GitHub. Everything below runs in **PowerShell**, from the
-project's root folder (`C:\Users\USER\Projects\varsitor-app`, or wherever
+project's root folder (`C:\Users\USER\Projects\campusa-app`, or wherever
 you have it).
 
 1. **Check git is installed:**
@@ -31,7 +31,7 @@ you have it).
 
 2. **Go to the project folder and check whether it's already a git repo:**
    ```powershell
-   cd C:\Users\USER\Projects\varsitor-app
+   cd C:\Users\USER\Projects\campusa-app
    git status
    ```
    - If this prints a branch name and file changes, it's already a repo
@@ -68,17 +68,17 @@ you have it).
    PowerShell):
    1. Go to <https://github.com/new> (sign up first if you don't have an
       account).
-   2. Give it a name (e.g. `varsitor-app`), leave it **Private** unless
+   2. Give it a name (e.g. `campusa-app`), leave it **Private** unless
       you want it public, and **do not** check "Add a README" or any
       other initialize option — it needs to start empty, since your
       local folder already has all the files.
    3. Click **Create repository**. GitHub will show you a page with a
-      URL like `https://github.com/yourusername/varsitor-app.git` — copy
+      URL like `https://github.com/yourusername/campusa-app.git` — copy
       it.
 
 7. **Connect your local folder to that GitHub repo and push:**
    ```powershell
-   git remote add origin https://github.com/yourusername/varsitor-app.git
+   git remote add origin https://github.com/yourusername/campusa-app.git
    git push -u origin main
    ```
    (Replace the URL with the one you copied in step 6.) The first push
@@ -103,7 +103,7 @@ No need to repeat steps 1–7 again — those were one-time setup.
 
 1. Go to <https://supabase.com>, sign up / log in, and click **New
    project**.
-2. Pick an organization, give the project a name (e.g. "varsitor"), set a
+2. Pick an organization, give the project a name (e.g. "campusa"), set a
    database password (write it down somewhere safe — you'll need it in
    step 1c), and pick a region close to your users. Click **Create new
    project** and wait a minute or two for it to finish setting up.
@@ -128,7 +128,7 @@ in step 4.
 
 ## 2. Create the storage bucket (one-time, manual — cannot be automated from app code)
 
-Varsitor stores exam-proctoring photos (face/screen snapshots, handwritten
+Campusa stores exam-proctoring photos (face/screen snapshots, handwritten
 answer pages) in Supabase Storage. The bucket itself has to be created
 once, by hand, in the dashboard — the server code uploads *into* an
 existing bucket, it doesn't create one.
@@ -193,7 +193,7 @@ Supabase database instead of a local one).
    creates demo logins whose passwords are written in the code, including a
    platform admin, so anyone who has read the code could sign in. It is for
    a local demo copy only and refuses any database that isn't on your own
-   computer (unless `VARSITOR_DEMO_DB=yes` is set on purpose for a separate
+   computer (unless `CAMPUSA_DEMO_DB=yes` is set on purpose for a separate
    demo database).
 
 ## 4. Deploy the server to Render
@@ -228,10 +228,10 @@ Supabase database instead of a local one).
 
 5. Click **Create Web Service** and wait for the first deploy to finish.
    Once it's live, note the server's URL — it looks like
-   `https://varsitor-server.onrender.com`. Check it's alive by opening
-   `https://varsitor-server.onrender.com/api/health` in a browser — it
-   should show `{"ok":true}`. (Varsitor's live server is
-   `https://varsitor.onrender.com`; the address above is only an example.)
+   `https://campusa-server.onrender.com`. Check it's alive by opening
+   `https://campusa-server.onrender.com/api/health` in a browser — it
+   should show `{"ok":true}`. (Campusa's live server is
+   `https://campusa.onrender.com`; the address above is only an example.)
 
 ## 5. Deploy the client to Vercel
 
@@ -246,10 +246,10 @@ Supabase database instead of a local one).
 
    | Key | Value |
    |---|---|
-   | `VITE_API_URL` | your Render server's URL from step 4, with `/api` on the end, e.g. `https://varsitor-server.onrender.com/api` — see `client/.env.example` for why the `/api` matters |
+   | `VITE_API_URL` | your Render server's URL from step 4, with `/api` on the end, e.g. `https://campusa-server.onrender.com/api` — see `client/.env.example` for why the `/api` matters |
 
 4. Click **Deploy**. Once it finishes, note the client's URL — it looks
-   like `https://varsitor-app.vercel.app`.
+   like `https://campusa-app.vercel.app`.
 
 ## 6. Lock down CORS now that you know the client's real URL
 
@@ -258,7 +258,7 @@ Supabase database instead of a local one).
 
    | Key | Value |
    |---|---|
-   | `CORS_ORIGIN` | your Vercel URL from step 5, e.g. `https://varsitor-app.vercel.app` (comma-separate more than one URL if you also have a preview deployment, e.g. `https://varsitor-app.vercel.app,https://varsitor-app-git-preview.vercel.app`) |
+   | `CORS_ORIGIN` | your Vercel URL from step 5, e.g. `https://campusa-app.vercel.app` (comma-separate more than one URL if you also have a preview deployment, e.g. `https://campusa-app.vercel.app,https://campusa-app-git-preview.vercel.app`) |
 
 2. Save — Render will automatically redeploy the server with the new
    setting.
@@ -314,7 +314,7 @@ awake) and as activity to Supabase (keeps it from pausing).
 **Option B — GitHub Actions (if you're already using GitHub for this project):**
 Add a file `.github/workflows/keepalive.yml`:
 ```yaml
-name: Keep Varsitor awake
+name: Keep Campusa awake
 on:
   schedule:
     - cron: "*/10 * * * *"   # every 10 minutes, UTC

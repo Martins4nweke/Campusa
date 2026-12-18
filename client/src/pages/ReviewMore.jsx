@@ -2,7 +2,7 @@
 //  FullTextPanel  PDFs of a record (attach, open, remove) and "Find free full text" (Unpaywall, Europe PMC)
 //  Extraction     included studies, the extraction form (fields, outcome data, risk-of-bias judgements), and for
 //                 leads in double extraction: the versions side by side and "use as final"
-//  RiskOfBias     which official tool to use (links and citations; Varsitor shows none of the tools' questions),
+//  RiskOfBias     which official tool to use (links and citations; Campusa shows none of the tools' questions),
 //                 the traffic-light and summary figures (SVG/PNG)
 //  ExtractionSettings  form editor, single/double extraction, risk-of-bias tool and domains (in Settings)
 import { useEffect, useRef, useState } from "react";
@@ -12,7 +12,7 @@ import { reviewApi, saveBlob } from "../lib/reviewApi.js";
 const n = (x) => (x ?? 0).toLocaleString("en-GB");
 const mb = (b) => `${(b / 1048576).toFixed(1)} MB`;
 
-// ---------------- the risk-of-bias tools Varsitor recommends (links to the official versions; nothing copied)
+// ---------------- the risk-of-bias tools Campusa recommends (links to the official versions; nothing copied)
 export const ROB_GUIDE = [
   { key: "rob2", name: "RoB 2", when: "Randomised trials (individually randomised, cluster and crossover trials).", url: "https://www.riskofbias.info/", cite: "Sterne JAC, Savović J, Page MJ, et al. RoB 2: a revised tool for assessing risk of bias in randomised trials. BMJ. 2019;366:l4898." },
   { key: "robins_i", name: "ROBINS-I", when: "Non-randomised studies of interventions (e.g. quasi-experimental, controlled before-after, cohort studies comparing interventions). Version 2 was released in 2025; use the version on the website and cite it as the website says.", url: "https://www.riskofbias.info/", cite: "Sterne JA, Hernán MA, Reeves BC, et al. ROBINS-I: a tool for assessing risk of bias in non-randomised studies of interventions. BMJ. 2016;355:i4919." },
@@ -912,7 +912,7 @@ function TrafficLight({ d, studies, svgRef }) {
         );
       })}
       <text x="20" y={H - 14} fill="#666" fontSize="11">
-        Risk of bias judged with {d.toolName}. Drawn by Jesse (Varsitor).
+        Risk of bias judged with {d.toolName}. Drawn by Jesse (Campusa).
       </text>
     </svg>
   );
@@ -971,7 +971,7 @@ function Summary({ d, studies, svgRef }) {
         );
       })}
       <text x={labelW} y={H - 12} fill="#666" fontSize="11">
-        Share of {studies.length} studies at each level ({d.toolName}). Drawn by Jesse (Varsitor).
+        Share of {studies.length} studies at each level ({d.toolName}). Drawn by Jesse (Campusa).
       </text>
     </svg>
   );
@@ -1103,7 +1103,7 @@ export function ExtractionSettings({ s, up }) {
   );
 }
 
-// ---------------- asking authors for a full text (sent through Varsitor with replies to the reviewer, or from the
+// ---------------- asking authors for a full text (sent through Campusa with replies to the reviewer, or from the
 // reviewer's own email app); every request is recorded and tracked
 const surname = (name) => {
   const n = String(name || "").trim();
@@ -1173,7 +1173,7 @@ export function AskAuthors({ mode, p, recordId, close }) {
       setBusy("");
     }
   };
-  const canVarsitor = c.varsitorMail && !!c.me.email;
+  const canCampusa = c.campusaMail && !!c.me.email;
   return (
     <div className="rv-ask">
       <div className="thx-top">
@@ -1188,7 +1188,7 @@ export function AskAuthors({ mode, p, recordId, close }) {
             <li key={q.id}>
               <span className={"rv-tag " + (q.status === "received" ? "inc" : q.status === "failed" || q.status === "no_reply" ? "exc" : "wait")}>{q.status === "no_reply" ? "no reply" : q.status}</span>
               <span className="thx-small">
-                {q.reminder ? "Reminder" : "Request"} to {q.to} · {new Date(q.sentAt).toLocaleDateString("en-GB")} · {q.via === "own" ? "own email" : "through Varsitor"} · {q.sentBy}
+                {q.reminder ? "Reminder" : "Request"} to {q.to} · {new Date(q.sentAt).toLocaleDateString("en-GB")} · {q.via === "own" ? "own email" : "through Campusa"} · {q.sentBy}
                 {q.dueReminder ? " · no answer after 14 days: a reminder is due" : ""}
               </span>
               {q.status === "sent" && (
@@ -1241,13 +1241,13 @@ export function AskAuthors({ mode, p, recordId, close }) {
         <textarea rows={11} value={body} onChange={(e) => setBody(e.target.value)} />
       </label>
       <div className="thx-actions">
-        <button className="btn primary" disabled={!to || !!busy || !canVarsitor} onClick={() => send("varsitor")} title={canVarsitor ? `From Varsitor's address; replies go to ${c.me.email}` : "Not available: no email on your account, or Varsitor's mail isn't set up"}>
-          {busy === "varsitor" ? "Sending…" : "Send through Varsitor"}
+        <button className="btn primary" disabled={!to || !!busy || !canCampusa} onClick={() => send("campusa")} title={canCampusa ? `From Campusa's address; replies go to ${c.me.email}` : "Not available: no email on your account, or Campusa's mail isn't set up"}>
+          {busy === "campusa" ? "Sending…" : "Send through Campusa"}
         </button>
         <button className="btn" disabled={!to || !!busy} onClick={() => send("own")}>
           Open in my email
         </button>
-        <span className="thx-small">{canVarsitor ? `Sent from Varsitor's address; the author's reply comes to ${c.me.email}.` : "Your account has no email address, so use your own email."}</span>
+        <span className="thx-small">{canCampusa ? `Sent from Campusa's address; the author's reply comes to ${c.me.email}.` : "Your account has no email address, so use your own email."}</span>
       </div>
       {msg && <p className="thx-small" style={{ color: "#154f3b" }}>{msg}</p>}
       {err && <p className="thx-err">{err}</p>}
@@ -1279,7 +1279,7 @@ export function AuthorRequests({ mode, p }) {
               <span className={"rv-tag " + (q.status === "received" ? "inc" : q.status === "failed" || q.status === "no_reply" ? "exc" : "wait")}>{q.status === "no_reply" ? "no reply" : q.status}</span> <b>{String(q.authors || "").split(";")[0]} {q.year}</b> <span className="thx-small">{q.title}</span>
             </span>
             <span className="thx-small">
-              {q.reminder ? "Reminder" : "Request"} to {q.to} on {new Date(q.sentAt).toLocaleDateString("en-GB")} ({q.via === "own" ? "own email" : "through Varsitor"}) by {q.sentBy}. Record {q.recordId}.{q.dueReminder ? " No answer after 14 days: send a reminder from the record's Full text panel." : ""}
+              {q.reminder ? "Reminder" : "Request"} to {q.to} on {new Date(q.sentAt).toLocaleDateString("en-GB")} ({q.via === "own" ? "own email" : "through Campusa"}) by {q.sentBy}. Record {q.recordId}.{q.dueReminder ? " No answer after 14 days: send a reminder from the record's Full text panel." : ""}
             </span>
             {q.status === "sent" && (
               <div className="thx-actions">

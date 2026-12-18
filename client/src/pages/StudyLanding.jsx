@@ -2,7 +2,7 @@ import { useState } from "react";
 import "./Home.css";
 import "./StudyLanding.css";
 
-// The Ossevia Study front door (2026-11-01): same look as the Varsitor home page, for people who are not signed in.
+// The Ossevia Study front door (2026-11-01): same look as the Campusa home page, for people who are not signed in.
 // Prices below match server/src/lib/pricing.js (PERSONAL_PLANS and AI_TOPUP). Subjects follow the lab's groups (9 Nov 2026):
 // Anatomy, Biomechanics, Kinesiology, Neurology, Cardiorespiratory, Electrophysical agents, Clinical rehabilitation.
 const HERO_IMG = "/images/medvr/lab.jpg";

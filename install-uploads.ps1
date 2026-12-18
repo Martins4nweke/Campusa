@@ -1,4 +1,4 @@
-# Varsitor - file upload protection (2026-10-06)
+# Campusa - file upload protection (2026-10-06)
 # Each storage bucket only accepts the right kinds of file (checked by looking inside the file) and a size limit, with friendly messages.
 # 
 $ErrorActionPreference = "Stop"

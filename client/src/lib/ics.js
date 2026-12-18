@@ -7,9 +7,9 @@ export function downloadReminderIcs({ id, courseCode, courseTitle, message, remi
   const start = new Date(remindAt);
   const end = new Date(start.getTime() + 30 * 60000);
   const lines = [
-    "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Varsitor//Reminders//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
+    "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Campusa//Reminders//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
     "BEGIN:VEVENT",
-    `UID:${id}@varsitor`,
+    `UID:${id}@campusa`,
     `DTSTAMP:${fmt(new Date())}`,
     `DTSTART:${fmt(start)}`,
     `DTEND:${fmt(end)}`,

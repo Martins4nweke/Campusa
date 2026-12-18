@@ -1,4 +1,4 @@
-# Varsitor - installable app (desktop + phone) and square link preview 2026-10-05
+# Campusa - installable app (desktop + phone) and square link preview 2026-10-05
 # Files: see the table sent with this installer.
 $ErrorActionPreference = "Stop"
 $root = "C:\Users\USER\Projects\invigil-app"
@@ -940,7 +940,7 @@ f3KW0K/S4i9Cq/zaWS8N3k0axspw52Ls/wfvSjFQUlJwKCk4lBQcSgoOJQWHkoJDScGhpOBQUnAoKTiU
 pOBQUnAoKTiUFBxKCg4lJQWHkoJDScGhpOBQUnAoKTiUFBxKCg4lBYeSgkNJwaGaQEnBoaTgUFJwKCk4lBQcSgoOJQWHkoJDScGh
 pOBQUjpV/x9Tl38//yKIowAAAABJRU5ErkJggg==
 '@ },
-@{ Path = "client\public\varsitor-square.png"; Before = "ANY"; After = "ANY"; Binary = $true; B64 = @'
+@{ Path = "client\public\campusa-square.png"; Before = "ANY"; After = "ANY"; Binary = $true; B64 = @'
 iVBORw0KGgoAAAANSUhEUgAAAlgAAAJYCAIAAAAxBA+LAABuFklEQVR42u3dd3wUVbsH8Oecme0llSQQepHem9KbVHtBLNj12n0t
 r7621977i70jioJYEAsWQAVEQYp0pJdAEtK3786cc/+YEFECZEtwk/y+H+/93Eu2zM7Mzm+fM6ew1OyWBAAA0FBx7AIAAEAQAgAA
 IAgBAAAQhAAAAAhCAAAABCEAAACCEAAAAEEIAACAIAQAAEAQAgAAIAgBAAAQhAAAAAhCAAAABCEAAACCEAAAAEEIAACAIAQAAEAQ

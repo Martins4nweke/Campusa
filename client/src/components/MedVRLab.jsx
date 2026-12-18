@@ -108,7 +108,7 @@ const statusPill = {
   whiteSpace: "nowrap",
 };
 
-// Speech to text on the lecturer's microphone only. First choice: Varsitor's speech service (better with
+// Speech to text on the lecturer's microphone only. First choice: Campusa's speech service (better with
 // medical terms; the pack's terms are sent as vocabulary hints). If it is not set up or keeps failing, the
 // browser's own recognition (Chrome, Edge) is used instead. Both are restarted until voice is switched off.
 function startBrowserVoice(onPhrase, onBlocked) {
@@ -154,7 +154,7 @@ function startBrowserVoice(onPhrase, onBlocked) {
 
 function useVoice(enabled, onPhrase, lectureId, terms) {
   const [status, setStatus] = useState("off"); // off | connecting | service | browser | unsupported | blocked
-  const [why, setWhy] = useState(""); // why Varsitor's speech service could not be used (shown to the lecturer)
+  const [why, setWhy] = useState(""); // why Campusa's speech service could not be used (shown to the lecturer)
   const onPhraseRef = useRef(onPhrase);
   onPhraseRef.current = onPhrase;
   useEffect(() => {
@@ -332,7 +332,7 @@ function AtlasKey({ inline, legend }) {
 
 const VOICE_NOTE = {
   connecting: "Connecting to the speech service...",
-  service: "Listening to you only (Varsitor's speech service). Suggestions appear here, only for you.",
+  service: "Listening to you only (Campusa's speech service). Suggestions appear here, only for you.",
   browser: "Listening to you only (your browser's speech service, Google or Microsoft). Suggestions appear here, only for you.",
   unsupported: "Voice needs Chrome or Edge. In this browser, type a phrase in the box below instead.",
   blocked: "The browser did not allow speech recognition. Allow the microphone for this site, then switch voice on again.",
@@ -1811,7 +1811,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
           ) : (
             <p style={{ margin: 0, fontSize: 12, color: listening || voiceStatus === "connecting" ? "var(--ink-soft)" : "var(--flag)" }}>
               {listening && heard ? `Last heard: "${heard.slice(-90)}"${thinking ? " · working out the view..." : ""}` : VOICE_NOTE[voiceStatus] || ""}
-              {voiceStatus === "browser" && voiceWhy ? ` Varsitor's speech service: ${voiceWhy}` : ""}
+              {voiceStatus === "browser" && voiceWhy ? ` Campusa's speech service: ${voiceWhy}` : ""}
             </p>
           )}
         </div>
@@ -1997,7 +1997,7 @@ export default function MedVRLab({ role, identity, lectureId, attendanceId, onCl
         <a href="/medvr/MODELS-LICENCE.txt" target="_blank" rel="noreferrer">
           model licences and changes
         </a>
-        . This does not apply to the Varsitor software.
+        . This does not apply to the Campusa software.
       </span>
     </p>
   );

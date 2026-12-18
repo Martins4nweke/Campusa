@@ -1,4 +1,4 @@
-# Varsitor - account protection (2026-10-06)
+# Campusa - account protection (2026-10-06)
 # Stronger password rules, new-device sign-in alert emails, and Sign out everywhere.
 # 
 $ErrorActionPreference = "Stop"

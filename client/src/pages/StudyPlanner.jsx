@@ -17,7 +17,7 @@ import "./StaffDashboard.css";
 import "./Subscription.css";
 import "./Thesis.css";
 
-const KEY = "varsitor_study_plan";
+const KEY = "campusa_study_plan";
 const load = () => {
   try {
     return JSON.parse(localStorage.getItem(KEY) || "{}");
@@ -348,8 +348,8 @@ export default function StudyPlanner({ mode }) {
                     <Writeup
                       title="How to write it"
                       texts={{
-                        future: `With ${nHave} participants available for analysis, the study ${"will have"} ${pw.power} power to detect the specified effect at α = ${v.alpha} (calculated with ${SOFTWARE.name}, version ${SOFTWARE.version}; Varsitor Study Planner).`,
-                        past: `With the ${nHave} participants analysed, the study had ${pw.power} power to detect the specified effect at α = ${v.alpha} (calculated with ${SOFTWARE.name}, version ${SOFTWARE.version}; Varsitor Study Planner).`,
+                        future: `With ${nHave} participants available for analysis, the study ${"will have"} ${pw.power} power to detect the specified effect at α = ${v.alpha} (calculated with ${SOFTWARE.name}, version ${SOFTWARE.version}; Campusa Study Planner).`,
+                        past: `With the ${nHave} participants analysed, the study had ${pw.power} power to detect the specified effect at α = ${v.alpha} (calculated with ${SOFTWARE.name}, version ${SOFTWARE.version}; Campusa Study Planner).`,
                       }}
                     />
                   </>

@@ -341,7 +341,7 @@ else {
 
 ## Ossevia accounts page for the platform admin (owner, 13 Nov)
 - **Why**: the owner needs to see who is using Ossevia, from where, and whether they are on trial or subscribed, without querying the database.
-- **What the page shows**: name, email, role, optional country, institution, status (Not confirmed, Trial, Trial ended, Subscribed, Granted), days left, last sign-in, sign-up date, device count and lectures hosted. Totals by status and country, new and active in the last 7 days. Search and status filter, plus a CSV download. It is in the Varsitor platform-admin area (Ossevia access panel) and both routes are platform-admin only.
+- **What the page shows**: name, email, role, optional country, institution, status (Not confirmed, Trial, Trial ended, Subscribed, Granted), days left, last sign-in, sign-up date, device count and lectures hosted. Totals by status and country, new and active in the last 7 days. Search and status filter, plus a CSV download. It is in the Campusa platform-admin area (Ossevia access panel) and both routes are platform-admin only.
 - **What it never shows**: notes, concept packs, lecture content or anything a person studied. Account facts only.
 - **Country**: an optional field on the Ossevia sign-up form with a plain notice of what the team can see. Accounts made before this change show no country. It is not detected from the IP address on purpose.
 - **Privacy**: personal data of Nigerian and other users (NDPA 2023). The sign-up notice states what is visible. Do not share the CSV outside the team.

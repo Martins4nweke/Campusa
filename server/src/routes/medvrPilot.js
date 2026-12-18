@@ -260,7 +260,7 @@ medvrPilotRouter.post("/platform-admin/medvr-pilot/:iid/staff/notify", ...admin,
   if (!i) return;
   const ids = (Array.isArray(req.body?.staffIds) ? req.body.staffIds : []).filter((x) => uuid.test(String(x)));
   if (!ids.length) return res.status(400).json({ error: "Tick at least one lecturer." });
-  if (!req.body?.notifyNotice && !req.body?.notifyEmail) return res.status(400).json({ error: "Tick the Varsitor notice, the email, or both." });
+  if (!req.body?.notifyNotice && !req.body?.notifyEmail) return res.status(400).json({ error: "Tick the Campusa notice, the email, or both." });
   const invite = await inviteStaff(i.id, ids, { notice: !!req.body.notifyNotice, email: !!req.body.notifyEmail });
   await log(req, i, "medvr_pilot.staff_invited", { notice: invite.notice, email: invite.emailQueued });
   res.json({ ...(await pilotView(i)), invite });

@@ -1,5 +1,5 @@
 // Ossevia Study live lectures (2026-11-01, step 1). A Study lecturer starts a lecture and gets a link; students open the
-// link, type a name and join with no account. Uses the same LiveKit service as Varsitor (LIVEKIT_URL, LIVEKIT_API_KEY,
+// link, type a name and join with no account. Uses the same LiveKit service as Campusa (LIVEKIT_URL, LIVEKIT_API_KEY,
 // LIVEKIT_API_SECRET) but its own rooms, named "study-<id>". Only the lecturer pays (a Study plan or the free trial).
 import express, { Router } from "express";
 import crypto from "node:crypto";
@@ -244,7 +244,7 @@ studyLiveRouter.get(
 );
 
 // ---- Voice in the live lab (lecturer only) ----
-// Same speech service and interpreter as Varsitor's lab (OPENAI_API_KEY on this service), for the host of an open lecture.
+// Same speech service and interpreter as Campusa's lab (OPENAI_API_KEY on this service), for the host of an open lecture.
 async function ownOpenLecture(req, res) {
   const l = await open(req.params.code);
   if (!l || l.host_id !== req.study.studyUserId) {

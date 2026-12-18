@@ -13,7 +13,7 @@ const pc = (x) => `${r2(x * 100)}%`;
 const T = (tense, fut, past) => (tense === "past" ? past : fut);
 
 // The calculator's name, cited in every write-up like any statistical software (owner's choice, 2026-11-23).
-export const SOFTWARE = { name: "Innokoye", version: "1.0", cite: "Innokoye sample size calculator, version 1.0 [software]. Varsitor Study Planner; 2026." };
+export const SOFTWARE = { name: "Innokoye", version: "1.0", cite: "Innokoye sample size calculator, version 1.0 [software]. Campusa Study Planner; 2026." };
 
 // Shared fields.
 const ALPHA = { k: "alpha", label: "Significance level (α)", type: "select", def: 0.05, options: [[0.05, "0.05"], [0.01, "0.01"], [0.1, "0.10"]], why: "The chance of a false positive you accept. 0.05 is the convention in health research." };
@@ -416,7 +416,7 @@ export function run(key, raw) {
   const steps = [...r.steps];
   if (!r.qualitative && drop > 0) steps.push(`Allowing for ${v.dropout}% drop-out: n / (1 − ${drop}) → ${recruitGroups.length > 1 ? recruitGroups.join(" + ") + " = " : ""}${recruit} to recruit.`);
   const out = { ...r, v, analysed, recruit, recruitGroups, steps };
-  const sw = r.qualitative ? "" : ` The calculation was done with ${SOFTWARE.name} (version ${SOFTWARE.version}; Varsitor Study Planner).`;
+  const sw = r.qualitative ? "" : ` The calculation was done with ${SOFTWARE.name} (version ${SOFTWARE.version}; Campusa Study Planner).`;
   out.writeup = { future: c.write(v, out, "future") + sw, past: c.write(v, out, "past") + sw };
   out.refs = r.qualitative ? [c.ref] : [c.ref, SOFTWARE.cite];
   return out;

@@ -34,13 +34,13 @@ try {
   for (const y of items) { if (y === me) continue; if (!(y.it.slots || []).some((s) => lap(ns, s))) continue; for (const a of teach(y)) if (mine.some((b) => b.who === a.who && b.week === a.week)) problems.push(`${y.code} week ${a.week}: the same lecturer is teaching it at that time`); }
   console.log(`${CODE}: ${NAMES[s0.day]} ${hh(s0.start)}-${hh(s0.start + s0.len)} -> ${NAMES[ns.day]} ${hh(ns.start)}-${hh(ns.start + s0.len)}   ${problems.length ? "NOT FREE" : "free for the level and for every lecturer, every week"}`);
   if (problems.length) { console.log("NOTHING WILL BE CHANGED:"); problems.slice(0, 20).forEach((p) => console.log("  - " + p)); }
-  else if (!APPLY) console.log("Run again with --apply to make the change. Then in Varsitor: Update the department (do not press Place automatically).");
+  else if (!APPLY) console.log("Run again with --apply to make the change. Then in Campusa: Update the department (do not press Place automatically).");
   else {
     for (const t of tts) {
       if (!t.items.some((it) => it === me.it)) continue;
       const newItems = t.items.map((it) => (it === me.it ? { ...it, slots: it.slots.map((s, k) => (k === INDEX ? ns : s)) } : it));
       await pool.query("UPDATE tt_timetables SET items = $2, updated_at = now() WHERE id = $1", [t.id, JSON.stringify(newItems)]);
     }
-    console.log("Done. Hard-refresh Varsitor (Ctrl+Shift+R), then Update the department. Do not press Place automatically.");
+    console.log("Done. Hard-refresh Campusa (Ctrl+Shift+R), then Update the department. Do not press Place automatically.");
   }
 } catch (e) { console.error(e.message); process.exitCode = 1; } finally { await pool.end(); }

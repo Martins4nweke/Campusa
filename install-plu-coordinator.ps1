@@ -1,4 +1,4 @@
-# Varsitor - add a separate Institution Coordinator to the Peaceland demo (2026-10-05)
+# Campusa - add a separate Institution Coordinator to the Peaceland demo (2026-10-05)
 # Adds coordinator@peacelanduni.edu.ng. Safe to run twice. Needs the Peaceland data already added.
 param()
 $ErrorActionPreference = "Stop"

@@ -1,6 +1,6 @@
 // Home screens (look and feel stage 2, 2026-11-23): one call each for the staff overview and the student home,
-// built only from what Varsitor already records: exams and their sittings, proctoring alerts, lectures and
-// attendance, scheduled meetings. Lectures have no clock time in Varsitor, so "next up" and "this week" use
+// built only from what Campusa already records: exams and their sittings, proctoring alerts, lectures and
+// attendance, scheduled meetings. Lectures have no clock time in Campusa, so "next up" and "this week" use
 // exams' start times and scheduled meetings; lectures appear when they are live now.
 // Some tables (meetings) are created the first time their feature is used, so each part fails soft to "none".
 import { Router } from "express";

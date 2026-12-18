@@ -61,7 +61,7 @@ export default function RecordingUploadBanner({ onSaved }) {
         <div key={j.lectureId} role="status" className={j.status === "failed" ? "error-box" : "notice-box"} style={{ margin: 0 }}>
           {j.status === "uploading" && (
             <>
-              <strong>Saving the recording of {j.title || "your lecture"}: {j.percent}%</strong> ({j.sizeMb} MB). Keep this tab open until it finishes; you can carry on using Varsitor.
+              <strong>Saving the recording of {j.title || "your lecture"}: {j.percent}%</strong> ({j.sizeMb} MB). Keep this tab open until it finishes; you can carry on using Campusa.
               <div style={{ height: 6, background: "#e2e8f0", borderRadius: 3, marginTop: 6, overflow: "hidden" }}>
                 <div style={{ width: `${j.percent}%`, height: "100%", background: "#2f855a" }} />
               </div>

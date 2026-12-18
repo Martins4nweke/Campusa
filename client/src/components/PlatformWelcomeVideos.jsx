@@ -18,7 +18,7 @@ const LANGUAGE_NAMES = { en: "English", yo: "Yoruba", ig: "Igbo", ha: "Hausa", f
 const STATUS = { queued: "Waiting", working: "Being made", done: "Ready", failed: "Failed" };
 
 // Platform admin: have VideoScript make an institution's welcome videos (its names, logo and languages), filmed
-// on VideoScript's demo copy of Varsitor, never on this site. Off until the server settings name VideoScript.
+// on VideoScript's demo copy of Campusa, never on this site. Off until the server settings name VideoScript.
 export default function PlatformWelcomeVideos({ institutions = [] }) {
   const [institutionId, setInstitutionId] = useState("");
   const [info, setInfo] = useState(null);
@@ -78,7 +78,7 @@ export default function PlatformWelcomeVideos({ institutions = [] }) {
       <span className="eyebrow">Welcome videos</span>
       <p className="dash-sub">
         VideoScript makes the tutorial videos again for one institution: its name, short name and logo, in the languages you choose.
-        They are filmed on VideoScript's demo copy of Varsitor, never on this site, so the institution's real data is never touched.
+        They are filmed on VideoScript's demo copy of Campusa, never on this site, so the institution's real data is never touched.
       </p>
       {error && <div className="error-box">{error}</div>}
       {notice && <div className="dash-sub" style={{ fontWeight: 600 }}>{notice}</div>}

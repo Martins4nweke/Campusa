@@ -9,7 +9,7 @@
 // so the code that checks `err instanceof TypeError` (offline queue, role
 // cache, etc.) behaves exactly as before. Real server answers (4xx / 5xx) and
 // timeouts are untouched.
-export const NETWORK_MESSAGE = "Can't reach Varsitor. Check your internet connection and try again.";
+export const NETWORK_MESSAGE = "Can't reach Campusa. Check your internet connection and try again.";
 
 const JARGON = /^(failed to fetch|load failed|networkerror when attempting to fetch resource\.?|network request failed|fetch failed)$/i;
 
@@ -33,10 +33,10 @@ const URL_OF = (input) => (typeof input === "string" ? input : (input && input.u
 let waking = null;
 
 function showWakeCard(text) {
-  let el = document.getElementById("varsitor-wake");
+  let el = document.getElementById("campusa-wake");
   if (!el) {
     el = document.createElement("div");
-    el.id = "varsitor-wake";
+    el.id = "campusa-wake";
     el.setAttribute("role", "status");
     el.setAttribute("aria-live", "polite");
     el.style.cssText = "position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:99999;max-width:min(92vw,420px);background:#1f3a30;color:#fff;border-radius:14px;padding:14px 18px;box-shadow:0 8px 30px rgba(0,0,0,.25);font:15px/1.4 system-ui,sans-serif;text-align:center";
@@ -45,7 +45,7 @@ function showWakeCard(text) {
   el.innerHTML = text;
 }
 function hideWakeCard() {
-  const el = document.getElementById("varsitor-wake");
+  const el = document.getElementById("campusa-wake");
   if (el) el.remove();
 }
 // Resolves { ok, wasDown }: ok when the server answers its health check within 90 seconds.
@@ -77,7 +77,7 @@ function wakeServer(original) {
       }
       let left = 3;
       while (left > 0) {
-        showWakeCard(`<strong>Waking up Varsitor...</strong><br>The server was asleep. This can take up to a minute.<br>Trying again in ${left} s (${spent} s so far)`);
+        showWakeCard(`<strong>Waking up Campusa...</strong><br>The server was asleep. This can take up to a minute.<br>Trying again in ${left} s (${spent} s so far)`);
         await new Promise((ok) => setTimeout(ok, 1000));
         left -= 1;
       }
