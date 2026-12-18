@@ -47,6 +47,36 @@ export function onCollegeAddress() {
   return !!(slugFromHost() || customHost());
 }
 
+// College address (2026-12-18). gateway.campusa.co.za -> GATEWAY (VITE_TENANT_ROOTS lists our root addresses,
+// comma-separated, default campusa.co.za). A college's own address (portal.college.edu.za) is looked up on the server.
+const TENANT_ROOTS = String(import.meta.env.VITE_TENANT_ROOTS || "campusa.co.za").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+const NOT_A_COLLEGE = new Set(["www", "app", "api", "admin"]);
+function slugFromHost() {
+  try {
+    const h = window.location.hostname.toLowerCase();
+    for (const root of TENANT_ROOTS) {
+      if (!h.endsWith("." + root)) continue;
+      const label = h.slice(0, -(root.length + 1));
+      return /^[a-z0-9-]{2,40}$/.test(label) && !NOT_A_COLLEGE.has(label) ? label.toUpperCase() : "";
+    }
+  } catch { /* no window */ }
+  return "";
+}
+function customHost() {
+  try {
+    const h = window.location.hostname.toLowerCase();
+    if (!h || slugFromHost()) return "";
+    if (h === "localhost" || /^[0-9.]+$/.test(h) || h.endsWith(".vercel.app") || h.endsWith(".onrender.com")) return "";
+    if (TENANT_ROOTS.some((r) => h === r || h === "www." + r)) return "";
+    return h;
+  } catch {
+    return "";
+  }
+}
+export function onCollegeAddress() {
+  return !!(slugFromHost() || customHost());
+}
+
 // The ?u= on a university's own login link.
 export function universityFromLink() {
   try {
