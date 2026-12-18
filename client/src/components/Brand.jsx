@@ -19,9 +19,9 @@ export default function Brand({ size = 22 }) {
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
       <svg width={size} height={size} viewBox="0 0 32 32" fill="none">
-        <path d="M16 6C9 6 3.5 11 2 16c1.5 5 7 10 14 10s12.5-5 14-10C28.5 11 23 6 16 6Z" stroke="var(--signal)" strokeWidth="2.4" />
-        <circle cx="16" cy="16" r="5" fill="var(--signal)" />
-        <line x1="16" y1="12.2" x2="16" y2="19.8" stroke="var(--paper)" strokeWidth="1.1" strokeLinecap="round" />
+        <path d="M21.79 9.11A9 9 0 1 0 21.79 22.89" stroke="var(--signal)" strokeWidth="3.4" strokeLinecap="round" />
+        <circle cx="25.2" cy="16" r="2.6" fill="var(--signal)" />
+        {/* Campusa mark: open C ring with a dot */}
       </svg>
       <span style={{ fontFamily: "var(--serif)", fontWeight: 700, fontSize: size * 0.8 }}>Campusa</span>
       {logoUrl && failed !== logoUrl && (

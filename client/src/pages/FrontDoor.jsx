@@ -55,7 +55,7 @@ export default function FrontDoor() {
           </div>
         )}
         <p className="door-foot">
-          Available to institutions in Nigeria · <a href="/terms">Terms</a>
+          Available to institutions in South Africa · <a href="/terms">Terms</a>
         </p>
       </div>
     </main>
