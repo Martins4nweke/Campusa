@@ -40,6 +40,9 @@ function customHost() {
     return "";
   }
 }
+export function collegeHost() {
+  return customHost();
+}
 export function onCollegeAddress() {
   return !!(slugFromHost() || customHost());
 }

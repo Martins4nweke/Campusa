@@ -2991,3 +2991,6 @@ ALTER TABLE institutions ADD COLUMN IF NOT EXISTS brand_primary TEXT;
 ALTER TABLE institutions ADD COLUMN IF NOT EXISTS brand_accent TEXT;
 ALTER TABLE institutions ADD COLUMN IF NOT EXISTS custom_domain TEXT;
 CREATE UNIQUE INDEX IF NOT EXISTS idx_institutions_custom_domain ON institutions (lower(custom_domain)) WHERE custom_domain IS NOT NULL;
+
+-- College front page content (2026-12-18): programmes, contact details and wording shown on a college's public page.
+ALTER TABLE institutions ADD COLUMN IF NOT EXISTS brand_content JSONB;

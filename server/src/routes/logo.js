@@ -65,7 +65,7 @@ logoRouter.get("/login-brand/:short", async (req, res) => {
   try {
     const short = String(req.params.short || "").trim().slice(0, 40);
     if (!/^[A-Za-z0-9_-]{2,40}$/.test(short)) return res.json({ found: false });
-    const r = await pool.query("SELECT id, name, short_name, logo_key, brand_tagline, brand_primary, brand_accent FROM institutions WHERE lower(short_name) = lower($1) LIMIT 1", [short]);
+    const r = await pool.query("SELECT id, name, short_name, logo_key, brand_tagline, brand_primary, brand_accent, brand_content FROM institutions WHERE lower(short_name) = lower($1) LIMIT 1", [short]);
     const inst = r.rows[0];
     res.set("Cache-Control", "public, max-age=300");
     if (!inst) return res.json({ found: false });
@@ -92,7 +92,7 @@ logoRouter.get("/login-brand-domain/:domain", async (req, res) => {
     res.set("Cache-Control", "public, max-age=300");
     if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(domain) || PUBLIC_MAIL.has(domain)) return res.json({ found: false });
     const r = await pool.query(
-      "SELECT id, name, short_name, logo_key, brand_tagline, brand_primary, brand_accent FROM institutions WHERE email_domain IS NOT NULL AND lower(email_domain) = $1 LIMIT 2",
+      "SELECT id, name, short_name, logo_key, brand_tagline, brand_primary, brand_accent, brand_content FROM institutions WHERE email_domain IS NOT NULL AND lower(email_domain) = $1 LIMIT 2",
       [domain]
     );
     if (r.rowCount !== 1) return res.json({ found: false });
@@ -109,7 +109,7 @@ logoRouter.get("/login-brand-domain/:domain", async (req, res) => {
 // that has that address saved as custom_domain. TENANT_ROOT_DOMAINS (comma-separated) lists our own root
 // addresses; it defaults to campusa.co.za.
 const HEX6 = /^#[0-9a-fA-F]{6}$/;
-const BRAND_COLS = "id, name, short_name, logo_key, brand_tagline, brand_primary, brand_accent";
+const BRAND_COLS = "id, name, short_name, logo_key, brand_tagline, brand_primary, brand_accent, brand_content";
 // Colours are only passed on when they are a plain #rrggbb, because the browser puts them into a style.
 function brandJson(inst) {
   return {
@@ -120,6 +120,7 @@ function brandJson(inst) {
     tagline: inst.brand_tagline || "",
     primary: HEX6.test(inst.brand_primary || "") ? inst.brand_primary : "",
     accent: HEX6.test(inst.brand_accent || "") ? inst.brand_accent : "",
+    content: cleanContent(inst.brand_content),
   };
 }
 function tenantRoots() {
@@ -148,3 +149,30 @@ logoRouter.get("/login-brand-host/:host", async (req, res) => {
     res.json({ found: false });
   }
 });
+
+// College front page content (2026-12-18): plain text only, trimmed and length-limited, so a bad entry cannot break the page.
+function cleanText(v, n = 300) {
+  return typeof v === "string" ? v.trim().slice(0, n) : "";
+}
+function cleanContent(c) {
+  if (!c || typeof c !== "object") return {};
+  const out = {};
+  for (const [k, n] of [["location", 80], ["headline", 120], ["intro", 300], ["programmesBlurb", 160], ["applyBlurb", 160], ["feesBlurb", 160], ["feesText", 600]]) {
+    const v = cleanText(c[k], n);
+    if (v) out[k] = v;
+  }
+  out.programmes = (Array.isArray(c.programmes) ? c.programmes : []).slice(0, 12).map((p) => ({
+    name: cleanText(p && p.name, 80),
+    detail: cleanText(p && p.detail, 120),
+    items: (Array.isArray(p && p.items) ? p.items : []).slice(0, 40).map((i) => cleanText(i, 100)).filter(Boolean),
+  })).filter((p) => p.name);
+  const k = c.contact && typeof c.contact === "object" ? c.contact : {};
+  const email = cleanText(k.email, 120);
+  out.contact = {
+    address: cleanText(k.address, 200),
+    phones: (Array.isArray(k.phones) ? k.phones : []).slice(0, 4).map((p) => cleanText(p, 30)).filter((p) => /^[+0-9 ()-]{6,30}$/.test(p)),
+    whatsapp: /^[+0-9 ()-]{6,30}$/.test(cleanText(k.whatsapp, 30)) ? cleanText(k.whatsapp, 30) : "",
+    email: /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(email) ? email : "",
+  };
+  return out;
+}

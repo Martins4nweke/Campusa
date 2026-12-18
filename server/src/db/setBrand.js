@@ -4,6 +4,7 @@
 //   $env:CUSTOM_DOMAIN="portal.gatewaycitycollege.edu.za"   (optional)
 //   node src/db/setBrand.js
 // SHORT is the college's address name: GATEWAY -> gateway.campusa.co.za. Leave a value unset to keep what is saved.
+import fs from "node:fs";
 import pg from "pg";
 
 const e = (k) => (process.env[k] || "").trim();
@@ -28,6 +29,11 @@ if (found.rows[0]) {
 const set = { brand_tagline: e("TAGLINE"), brand_primary: e("PRIMARY"), brand_accent: e("ACCENT"), email_domain: e("EMAIL_DOMAIN").toLowerCase(), custom_domain: e("CUSTOM_DOMAIN").toLowerCase() };
 for (const [col, val] of Object.entries(set)) {
   if (val) await pool.query(`UPDATE institutions SET ${col} = $1 WHERE id = $2`, [val, id]);
+}
+if (e("CONTENT_FILE")) {
+  const content = JSON.parse(fs.readFileSync(e("CONTENT_FILE"), "utf8"));
+  await pool.query("UPDATE institutions SET brand_content = $1 WHERE id = $2", [JSON.stringify(content), id]);
+  console.log("Saved front page content from", e("CONTENT_FILE"));
 }
 const out = await pool.query("SELECT name, short_name, brand_tagline, brand_primary, brand_accent, email_domain, custom_domain FROM institutions WHERE id = $1", [id]);
 console.table(out.rows);

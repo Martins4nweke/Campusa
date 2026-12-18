@@ -1,0 +1,20 @@
+{
+  "location": "Durban Central",
+  "headline": "Ignite your future",
+  "intro": "Study engineering, business, hospitality and more. Apply online and track your application.",
+  "programmesBlurb": "Engineering, management, health and safety, supply chain, ICT",
+  "applyBlurb": "Entry requirements and documents to upload",
+  "feesBlurb": "Fee information and payment options",
+  "programmes": [
+    { "name": "Engineering", "detail": "NATED N2 to N6", "items": ["Electrical Engineering", "Mechanical Engineering", "Building and Civil Engineering", "Chemical Engineering"] },
+    { "name": "Business and Management", "detail": "NATED N4 to N6", "items": ["Legal Secretary", "Medical Secretary", "Management Assistant", "Public Relations", "Marketing Management", "Business Management", "Financial Management", "Public Management", "Human Resource Management"] },
+    { "name": "Hospitality and Tourism", "detail": "NATED N4 to N6", "items": ["Tourism", "Hospitality and Catering"] },
+    { "name": "Occupational qualifications", "detail": "QCTO", "items": ["Business, administration and logistics", "ICT and device repair", "Care and community", "Learning and Development Facilitator (skills programme)"] }
+  ],
+  "contact": {
+    "address": "30 Joe Slovo (Field) Street, Durban Central, Durban, KZN",
+    "phones": ["+27 31 171 0181", "+27 73 701 9920"],
+    "whatsapp": "+27 81 217 4558",
+    "email": "info@gatewaycitycollege.edu.za"
+  }
+}

@@ -1,5 +1,6 @@
 import { lazy, Suspense } from "react";
 import { Routes, Route, Navigate, useParams } from "react-router-dom";
+import { onCollegeAddress } from "./components/LoginLogo.jsx";
 import FrontDoor from "./pages/FrontDoor.jsx"; // plain sign-in front page (2026-11-17); the old marketing page (pages/Home.jsx) is kept but not shown
 import Terms from "./pages/Terms.jsx";
 
@@ -71,6 +72,7 @@ const StudentMessages = lazy(() => import("./pages/StudentMessages.jsx"));
 const StaffStudentMessages = lazy(() => import("./pages/StaffStudentMessages.jsx"));
 const StaffAnnouncements = lazy(() => import("./pages/StaffAnnouncements.jsx"));
 const ApplyPortal = lazy(() => import("./pages/ApplyPortal.jsx"));
+const CollegeHome = lazy(() => import("./pages/CollegeHome.jsx"));
 const ApplyVerifyEmail = lazy(() => import("./pages/ApplyLinks.jsx").then((m) => ({ default: m.ApplyVerifyEmail })));
 const ApplyResetPassword = lazy(() => import("./pages/ApplyLinks.jsx").then((m) => ({ default: m.ApplyResetPassword })));
 
@@ -85,11 +87,19 @@ function ToStudentMeet() {
   return <Navigate to={`/lecture/${attendanceId}/meet`} replace />;
 }
 
+// Home page: on a college's own address (or a ?college= preview link) it is that college's front page; anywhere
+// else it is the sign-in door.
+function RootPage() {
+  const preview = new URLSearchParams(window.location.search).get("college");
+  if (onCollegeAddress() || preview) return <CollegeHome fallback={<FrontDoor />} />;
+  return <FrontDoor />;
+}
+
 export default function App() {
   return (
     <Suspense fallback={<PageLoading />}>
     <Routes>
-      <Route path="/" element={<FrontDoor />} />
+      <Route path="/" element={<RootPage />} />
       <Route path="/about" element={<Home />} />
       <Route path="/terms" element={<Terms />} />
       <Route path="/app" element={<AppStart />} />
