@@ -157,10 +157,12 @@ function cleanText(v, n = 300) {
 function cleanContent(c) {
   if (!c || typeof c !== "object") return {};
   const out = {};
-  for (const [k, n] of [["location", 80], ["headline", 120], ["intro", 300], ["programmesBlurb", 160], ["applyBlurb", 160], ["feesBlurb", 160], ["feesText", 600]]) {
+  for (const [k, n] of [["location", 80], ["headline", 120], ["intro", 300], ["programmesBlurb", 160], ["applyBlurb", 160], ["feesBlurb", 160], ["feesText", 600], ["requirementsText", 300]]) {
     const v = cleanText(c[k], n);
     if (v) out[k] = v;
   }
+  const site = cleanText(c.website, 200);
+  if (/^https?:\/\/[^\s<>"]+$/i.test(site)) out.website = site;
   out.programmes = (Array.isArray(c.programmes) ? c.programmes : []).slice(0, 12).map((p) => ({
     name: cleanText(p && p.name, 80),
     detail: cleanText(p && p.detail, 120),

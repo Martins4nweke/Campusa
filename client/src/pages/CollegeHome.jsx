@@ -1,6 +1,8 @@
 // College front page (2026-12-18): the public page a college gets at its own address (gateway.campusa.co.za).
 // Built from the college's brand profile (name, tagline, colours, logo) and its saved front page content.
 // Campusa appears only as a small "Powered by" line. Nothing here is specific to one college.
+// Redesign (2026-12-18): one Log in menu (Student / Staff), one Apply button, a link to the college's own website,
+// no repeated cards, a skip link, and no claim about entry requirements the college has not written itself.
 import { useEffect, useState } from "react";
 import { logoSrc } from "../lib/useInstitutionLogo.js";
 import { universityFromLink, collegeHost } from "../components/LoginLogo.jsx";
@@ -49,14 +51,17 @@ export default function CollegeHome({ fallback = null }) {
   const here = window.location.pathname + window.location.search;
   const short = brand.shortName || "";
   const q = short ? `?u=${encodeURIComponent(short.toUpperCase())}` : "";
+  const applyHref = `/apply/${encodeURIComponent(short)}`;
   const style = { "--ch-primary": safeHex(brand.primary, "#1f2b45"), "--ch-accent": safeHex(brand.accent, "#f0b627") };
   const logo = brand.logoPath ? logoSrc(brand.logoPath) : null;
   const k = c.contact || {};
+  const site = c.website || "";
   const programmes = Array.isArray(c.programmes) ? c.programmes : [];
   const headline = c.headline || brand.tagline || brand.name;
 
   return (
     <div className="ch" style={style}>
+      <a className="ch2-skip" href={here + "#main"}>Skip to content</a>
       <header className="ch-header">
         <div className="ch-wrap ch-header-row">
           <a className="ch-name" href={here + "#top"}>
@@ -64,12 +69,19 @@ export default function CollegeHome({ fallback = null }) {
             <span>{brand.name}</span>
           </a>
           <nav className="ch-nav" aria-label="College">
-            <a href={here + "#programmes"}>Programmes</a>
+            {programmes.length > 0 && <a href={here + "#programmes"}>Programmes</a>}
             <a href={here + "#apply"}>Apply</a>
             <a href={here + "#fees"}>Fees</a>
             <a href={here + "#contact"}>Contact</a>
+            {site && <a href={site} rel="noopener">Our website</a>}
           </nav>
-          <a className="ch-btn accent small" href={`/student/login${q}`}>Student login</a>
+          <details className="ch2-login">
+            <summary className="ch-btn accent small">Log in</summary>
+            <div className="ch2-menu">
+              <a href={`/student/login${q}`}>Student login</a>
+              <a href={`/staff/login${q}`}>Staff login</a>
+            </div>
+          </details>
         </div>
       </header>
 
@@ -79,62 +91,70 @@ export default function CollegeHome({ fallback = null }) {
           <h1>{headline}</h1>
           <p className="ch-intro">{c.intro || "Apply online and track your application."}</p>
           <div className="ch-actions">
-            <a className="ch-btn accent" href={`/apply/${encodeURIComponent(short)}`}>Apply online</a>
-            <a className="ch-btn outline" href={`/staff/login${q}`}>Staff login</a>
+            <a className="ch-btn accent" href={applyHref}>Apply online</a>
+            {site && <a className="ch-btn outline" href={site} rel="noopener">Visit our website</a>}
           </div>
         </div>
       </section>
 
-      <section className="ch-wrap ch-cards">
-        <a className="ch-card" href={here + "#programmes"}><h2>Programmes</h2><p>{c.programmesBlurb || "See what you can study"}</p></a>
-        <a className="ch-card" href={here + "#apply"}><h2>How to apply</h2><p>{c.applyBlurb || "Entry requirements and documents to upload"}</p></a>
-        <a className="ch-card" href={here + "#fees"}><h2>Fees</h2><p>{c.feesBlurb || "Fee information and payment options"}</p></a>
-      </section>
+      <main id="main">
+        {programmes.length > 0 && (
+          <section className="ch-wrap ch-section" id="programmes">
+            <h2>Programmes</h2>
+            <div className="ch-grid">
+              {programmes.map((p) => (
+                <article className="ch-box" key={p.name}>
+                  <h3>{p.name}</h3>
+                  {p.detail && <p className="ch-detail">{p.detail}</p>}
+                  <ul>{(p.items || []).map((i) => <li key={i}>{i}</li>)}</ul>
+                </article>
+              ))}
+            </div>
+          </section>
+        )}
 
-      {programmes.length > 0 && (
-        <section className="ch-wrap ch-section" id="programmes">
-          <h2>Programmes</h2>
+        <section className="ch-wrap ch-section" id="apply">
+          <h2>How to apply</h2>
+          <ol className="ch-steps">
+            <li><b>Choose a programme.</b> {c.requirementsText || "Check the entry requirements for your chosen programme with the college."}</li>
+            <li><b>Apply online.</b> Fill in your details and upload a certified copy of your ID and your certificates. <a href={applyHref}>Start your application</a>.</li>
+            <li><b>Track your application.</b> Sign in to see where your application stands.</li>
+          </ol>
+        </section>
+
+        <section className="ch-wrap ch-section" id="enrolled">
+          <h2>Once you are enrolled</h2>
           <div className="ch-grid">
-            {programmes.map((p) => (
-              <article className="ch-box" key={p.name}>
-                <h3>{p.name}</h3>
-                {p.detail && <p className="ch-detail">{p.detail}</p>}
-                <ul>{(p.items || []).map((i) => <li key={i}>{i}</li>)}</ul>
-              </article>
-            ))}
+            <article className="ch-box"><h3>Live and recorded lectures</h3><p className="ch-detail">Join classes online and watch recordings later.</p></article>
+            <article className="ch-box"><h3>Timetable and courses</h3><p className="ch-detail">See your timetable and course material in one place.</p></article>
+            <article className="ch-box"><h3>Messages</h3><p className="ch-detail">Get announcements and message your lecturers.</p></article>
+            <article className="ch-box"><h3>Tests and exams</h3><p className="ch-detail">Write your tests and exams online.</p></article>
           </div>
         </section>
-      )}
 
-      <section className="ch-wrap ch-section" id="apply">
-        <h2>How to apply</h2>
-        <ol className="ch-steps">
-          <li><b>Choose a programme.</b> Entry requirements are listed for each programme.</li>
-          <li><b>Apply online.</b> Fill in your details and upload a certified copy of your ID and your certificates.</li>
-          <li><b>Track your application.</b> Sign in to see where your application stands.</li>
-        </ol>
-        <a className="ch-btn primary" href={`/apply/${encodeURIComponent(short)}`}>Start your application</a>
-      </section>
+        <section className="ch-wrap ch-section" id="fees">
+          <h2>Fees</h2>
+          <p>{c.feesText || "Fee information and payment options are available from the college. Please get in touch for a fee quote."}</p>
+        </section>
 
-      <section className="ch-wrap ch-section" id="fees">
-        <h2>Fees</h2>
-        <p>{c.feesText || "Fee information and payment options are available from the college. Please get in touch for a fee quote."}</p>
-      </section>
-
-      <section className="ch-wrap ch-section" id="contact">
-        <h2>Contact</h2>
-        <ul className="ch-contact">
-          {k.address && <li>{k.address}</li>}
-          {(k.phones || []).map((p) => <li key={p}><a href={phoneHref(p)}>{p}</a></li>)}
-          {k.whatsapp && <li>WhatsApp: <a href={waHref(k.whatsapp)}>{k.whatsapp}</a></li>}
-          {k.email && <li><a href={`mailto:${k.email}`}>{k.email}</a></li>}
-        </ul>
-      </section>
+        <section className="ch-wrap ch-section" id="contact">
+          <h2>Contact</h2>
+          <ul className="ch-contact">
+            {k.address && <li>{k.address}</li>}
+            {(k.phones || []).map((p) => <li key={p}><a href={phoneHref(p)}>{p}</a></li>)}
+            {k.whatsapp && <li>WhatsApp: <a href={waHref(k.whatsapp)}>{k.whatsapp}</a></li>}
+            {k.email && <li><a href={`mailto:${k.email}`}>{k.email}</a></li>}
+          </ul>
+        </section>
+      </main>
 
       <footer className="ch-footer">
         <div className="ch-wrap">
           <span>© {new Date().getFullYear()} {brand.name}</span>
-          <span><a href="/terms">Terms</a> · Powered by Campusa</span>
+          <span className="ch2-foot">
+            {site && <><a href={site} rel="noopener">Our website</a> · </>}
+            <a href={`/staff/login${q}`}>Staff login</a> · <a href="/terms">Terms</a> · Powered by Campusa
+          </span>
         </div>
       </footer>
     </div>
