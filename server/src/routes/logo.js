@@ -65,11 +65,11 @@ logoRouter.get("/login-brand/:short", async (req, res) => {
   try {
     const short = String(req.params.short || "").trim().slice(0, 40);
     if (!/^[A-Za-z0-9_-]{2,40}$/.test(short)) return res.json({ found: false });
-    const r = await pool.query("SELECT id, name, short_name, logo_key FROM institutions WHERE lower(short_name) = lower($1) LIMIT 1", [short]);
+    const r = await pool.query("SELECT id, name, short_name, logo_key, brand_tagline, brand_primary, brand_accent FROM institutions WHERE lower(short_name) = lower($1) LIMIT 1", [short]);
     const inst = r.rows[0];
     res.set("Cache-Control", "public, max-age=300");
     if (!inst) return res.json({ found: false });
-    res.json({ found: true, name: inst.name, shortName: inst.short_name, logoPath: logoPath(inst.id, inst.logo_key) });
+    res.json(brandJson(inst));
   } catch (err) {
     console.error("Login brand: could not load:", err.message);
     res.json({ found: false });
@@ -92,14 +92,59 @@ logoRouter.get("/login-brand-domain/:domain", async (req, res) => {
     res.set("Cache-Control", "public, max-age=300");
     if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(domain) || PUBLIC_MAIL.has(domain)) return res.json({ found: false });
     const r = await pool.query(
-      "SELECT id, name, short_name, logo_key FROM institutions WHERE email_domain IS NOT NULL AND lower(email_domain) = $1 LIMIT 2",
+      "SELECT id, name, short_name, logo_key, brand_tagline, brand_primary, brand_accent FROM institutions WHERE email_domain IS NOT NULL AND lower(email_domain) = $1 LIMIT 2",
       [domain]
     );
     if (r.rowCount !== 1) return res.json({ found: false });
     const inst = r.rows[0];
-    res.json({ found: true, name: inst.name, shortName: inst.short_name, logoPath: logoPath(inst.id, inst.logo_key) });
+    res.json(brandJson(inst));
   } catch (err) {
     console.error("Login brand by domain: could not load:", err.message);
+    res.json({ found: false });
+  }
+});
+
+// College address (2026-12-18): the college is recognised from the web address typed.
+// gateway.campusa.co.za -> the college whose short name is "gateway"; portal.college.edu.za -> the college
+// that has that address saved as custom_domain. TENANT_ROOT_DOMAINS (comma-separated) lists our own root
+// addresses; it defaults to campusa.co.za.
+const HEX6 = /^#[0-9a-fA-F]{6}$/;
+const BRAND_COLS = "id, name, short_name, logo_key, brand_tagline, brand_primary, brand_accent";
+// Colours are only passed on when they are a plain #rrggbb, because the browser puts them into a style.
+function brandJson(inst) {
+  return {
+    found: true,
+    name: inst.name,
+    shortName: inst.short_name,
+    logoPath: logoPath(inst.id, inst.logo_key),
+    tagline: inst.brand_tagline || "",
+    primary: HEX6.test(inst.brand_primary || "") ? inst.brand_primary : "",
+    accent: HEX6.test(inst.brand_accent || "") ? inst.brand_accent : "",
+  };
+}
+function tenantRoots() {
+  return (process.env.TENANT_ROOT_DOMAINS || "campusa.co.za").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+}
+logoRouter.get("/login-brand-host/:host", async (req, res) => {
+  try {
+    const host = String(req.params.host || "").trim().toLowerCase().replace(/:\d+$/, "").slice(0, 200);
+    res.set("Cache-Control", "public, max-age=300");
+    if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(host)) return res.json({ found: false });
+    let r = await pool.query(
+      `SELECT ${BRAND_COLS} FROM institutions WHERE custom_domain IS NOT NULL AND lower(custom_domain) = $1 LIMIT 1`, [host]);
+    if (!r.rows[0]) {
+      for (const root of tenantRoots()) {
+        if (!host.endsWith("." + root)) continue;
+        const label = host.slice(0, -(root.length + 1));
+        if (/^[a-z0-9-]{2,40}$/.test(label)) {
+          r = await pool.query(`SELECT ${BRAND_COLS} FROM institutions WHERE lower(short_name) = $1 LIMIT 1`, [label]);
+        }
+        break;
+      }
+    }
+    res.json(r.rows[0] ? brandJson(r.rows[0]) : { found: false });
+  } catch (err) {
+    console.error("Login brand by host: could not load:", err.message);
     res.json({ found: false });
   }
 });

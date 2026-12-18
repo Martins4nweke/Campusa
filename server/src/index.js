@@ -158,9 +158,17 @@ const UPLOAD_ROOT = path.resolve(process.env.UPLOAD_DIR || "./src/uploads");
 // yet) — set it once the Vercel client's real URL is known to stop
 // accepting requests from arbitrary origins. Comma-separated for more
 // than one allowed origin (e.g. a preview deployment alongside prod).
+// CORS_ORIGIN entries may contain one * for a college subdomain, e.g. https://*.campusa.co.za
+function corsOriginCheck(list) {
+  const rules = list.map((e) => (e.includes("*") ? new RegExp("^" + e.split("*").map((p) => p.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join("[a-z0-9-]+") + "$", "i") : e));
+  return (origin, cb) => {
+    if (!origin) return cb(null, false); // not a browser cross-site call: same outcome as the old list
+    cb(null, rules.some((r) => (typeof r === "string" ? r === origin : r.test(origin))));
+  };
+}
 const corsOrigin = process.env.CORS_ORIGIN;
 const corsOptions = corsOrigin
-  ? { origin: corsOrigin.split(",").map((o) => o.trim()).filter(Boolean) }
+  ? { origin: corsOriginCheck(corsOrigin.split(",").map((o) => o.trim()).filter(Boolean)) }
   : undefined;
 // Kraist PDF Editor browser extension: pages of an installed extension (chrome-extension:// or edge-extension://) may call ONLY the
 // sign-in and Kraist PDF Editor routes below. Every other route keeps the CORS_ORIGIN rule above.

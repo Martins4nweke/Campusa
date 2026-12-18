@@ -2983,3 +2983,11 @@ ALTER TABLE thesis_checks ADD COLUMN IF NOT EXISTS reviewed_by UUID REFERENCES s
 ALTER TABLE thesis_checks ADD COLUMN IF NOT EXISTS reviewed_by_name TEXT;
 ALTER TABLE thesis_checks ADD COLUMN IF NOT EXISTS reviewed_at TIMESTAMPTZ;
 CREATE INDEX IF NOT EXISTS idx_thesis_checks_final ON thesis_checks (department_id, final_at DESC) WHERE final_at IS NOT NULL;
+
+-- College brand profile (2026-12-18): what a college looks like on its own address.
+-- brand_primary / brand_accent are #rrggbb. custom_domain is a college's own address (portal.college.edu.za).
+ALTER TABLE institutions ADD COLUMN IF NOT EXISTS brand_tagline TEXT;
+ALTER TABLE institutions ADD COLUMN IF NOT EXISTS brand_primary TEXT;
+ALTER TABLE institutions ADD COLUMN IF NOT EXISTS brand_accent TEXT;
+ALTER TABLE institutions ADD COLUMN IF NOT EXISTS custom_domain TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_institutions_custom_domain ON institutions (lower(custom_domain)) WHERE custom_domain IS NOT NULL;
