@@ -45,6 +45,8 @@ export default function CollegeHome({ fallback = null }) {
   if (!brand) return fallback;
 
   const c = brand.content || {};
+  // index.html has <base href="/">, which would turn #contact into /#contact and drop ?college=. Keep the page's own path and query.
+  const here = window.location.pathname + window.location.search;
   const short = brand.shortName || "";
   const q = short ? `?u=${encodeURIComponent(short.toUpperCase())}` : "";
   const style = { "--ch-primary": safeHex(brand.primary, "#1f2b45"), "--ch-accent": safeHex(brand.accent, "#f0b627") };
@@ -57,15 +59,15 @@ export default function CollegeHome({ fallback = null }) {
     <div className="ch" style={style}>
       <header className="ch-header">
         <div className="ch-wrap ch-header-row">
-          <a className="ch-name" href="#top">
+          <a className="ch-name" href={here + "#top"}>
             {logo && <img src={logo} alt="" />}
             <span>{brand.name}</span>
           </a>
           <nav className="ch-nav" aria-label="College">
-            <a href="#programmes">Programmes</a>
-            <a href="#apply">Apply</a>
-            <a href="#fees">Fees</a>
-            <a href="#contact">Contact</a>
+            <a href={here + "#programmes"}>Programmes</a>
+            <a href={here + "#apply"}>Apply</a>
+            <a href={here + "#fees"}>Fees</a>
+            <a href={here + "#contact"}>Contact</a>
           </nav>
           <a className="ch-btn accent small" href={`/student/login${q}`}>Student login</a>
         </div>
@@ -84,9 +86,9 @@ export default function CollegeHome({ fallback = null }) {
       </section>
 
       <section className="ch-wrap ch-cards">
-        <a className="ch-card" href="#programmes"><h2>Programmes</h2><p>{c.programmesBlurb || "See what you can study"}</p></a>
-        <a className="ch-card" href="#apply"><h2>How to apply</h2><p>{c.applyBlurb || "Entry requirements and documents to upload"}</p></a>
-        <a className="ch-card" href="#fees"><h2>Fees</h2><p>{c.feesBlurb || "Fee information and payment options"}</p></a>
+        <a className="ch-card" href={here + "#programmes"}><h2>Programmes</h2><p>{c.programmesBlurb || "See what you can study"}</p></a>
+        <a className="ch-card" href={here + "#apply"}><h2>How to apply</h2><p>{c.applyBlurb || "Entry requirements and documents to upload"}</p></a>
+        <a className="ch-card" href={here + "#fees"}><h2>Fees</h2><p>{c.feesBlurb || "Fee information and payment options"}</p></a>
       </section>
 
       {programmes.length > 0 && (
